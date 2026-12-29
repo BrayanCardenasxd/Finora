@@ -1,5 +1,5 @@
-const CACHE = "finora-9";
-const FILES = ["./", "index.html", "app.css", "app.js", "parser.js", "icons.js", "manifest.webmanifest", "finora-180.png", "finora-512.png", "billete.jpg"];
+const CACHE = "finora-10";
+const FILES = ["./", "index.html", "app.css", "app.js", "report.js", "parser.js", "icons.js", "manifest.webmanifest", "finora-180.png", "finora-512.png", "billete.jpg"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });

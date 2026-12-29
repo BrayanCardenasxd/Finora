@@ -18,6 +18,10 @@ const axis = (n) => {
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const day = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
 const today = () => iso(new Date());
+const hhmm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const nowTime = () => hhmm(new Date());
+const hour = (t) => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "a. m." : "p. m."}`; };
+const newest = (a, b) => b.date.localeCompare(a.date) || (b.time || "").localeCompare(a.time || "") || b.at - a.at;
 const nice = (d, o = { day: "numeric", month: "short" }) => d.toLocaleDateString("es-CO", o).replace(/\./g, "");
 
 const C = (id, type, name, icon, color) => ({ id, type, name, icon, color });
@@ -53,6 +57,12 @@ const KEY = "plata-v1";
 function migrate(data) {
   const d = Object.assign(fresh(), data);
   d.profile ||= {}; d.currency ||= "COP";
+  // Movimientos anteriores: la hora sale del momento en que se registraron, solo si fue ese mismo día.
+  d.tx.forEach((t) => {
+    if (t.time !== undefined) return;
+    const x = new Date(t.at), exact = !x.getMinutes() && !x.getSeconds() && !x.getMilliseconds() && (x.getHours() === 0 || x.getHours() === 12);
+    t.time = t.at && t.source !== "Habitual" && iso(x) === t.date && !exact ? hhmm(x) : "";
+  });
   d.cats.forEach((c) => { if (!ICONS[c.icon]) c.icon = CATS.find((x) => x.id === c.id)?.icon || "tag"; });
   d.accounts.forEach((a) => { a.bank ||= BANKS.find((b) => b.name.toLowerCase() === a.name.toLowerCase())?.id; delete a.icon; });
   // Las metas antiguas guardaban el total a mano; se conserva como saldo de partida.
@@ -73,16 +83,16 @@ const balance = (id) => S.tx.reduce((n, t) => {
   return t.account === id ? n + (t.type === "income" || t.type === "unsave" ? t.amount : -t.amount) : n;
 }, acc(id).initial || 0);
 
-const ui = { tab: "home", type: "expense", unit: "month", offset: 0, view: "bars", cat: null, from: today(), to: today(), ctype: "all", cunit: "month", ktype: "expense" };
+const ui = { tab: "home", type: "expense", unit: "month", offset: 0, view: "bars", cat: null, from: today(), to: today(), runit: "month", ctype: "all", cunit: "month", ktype: "expense" };
 
-function range(unit, offset) {
+function range(unit, offset, src = ui) {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth(), d = n.getDate();
   let a, b, label;
   if (unit === "day") { a = new Date(y, m, d + offset); b = a; label = offset === 0 ? "Hoy" : offset === -1 ? "Ayer" : nice(a); }
   else if (unit === "week") { a = new Date(y, m, d - ((n.getDay() + 6) % 7) + offset * 7); b = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 6); label = `${nice(a)} – ${nice(b)}`; }
   else if (unit === "month") { a = new Date(y, m + offset, 1); b = new Date(y, m + offset + 1, 0); label = a.toLocaleDateString("es-CO", { month: "long", year: "numeric" }); }
   else if (unit === "year") { a = new Date(y + offset, 0, 1); b = new Date(y + offset, 11, 31); label = String(y + offset); }
-  else { a = day(ui.from); b = day(ui.to); label = `${nice(a)} – ${nice(b)}`; }
+  else { a = day(src.from); b = day(src.to); label = `${nice(a)} – ${nice(b)}`; }
   return { from: iso(a), to: iso(b), label };
 }
 const inRange = (r) => S.tx.filter((t) => t.date >= r.from && t.date <= r.to);
@@ -90,7 +100,9 @@ const sum = (list, type) => list.reduce((n, t) => n + (t.type === type ? t.amoun
 const byCat = (list) => list.reduce((o, t) => ((o[t.cat] = (o[t.cat] || 0) + t.amount), o), {});
 const svg = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24">${ICONS[n] || ICONS.tag}</svg>`;
 const seg = (name, opts, cur) => `<div class="seg" data-name="${name}" style="--n:${opts.length};--i:${Math.max(0, opts.findIndex((o) => o[0] === cur))}"><i class="pill"></i>${opts.map(([v, l]) => `<button type="button" data-seg="${name}" data-v="${v}" class="${v === cur ? "on" : ""}">${l}</button>`).join("")}</div>`;
-const ico = (c) => `<span class="ico" style="background:${esc(c.color)}">${svg(c.icon)}</span>`;
+// Sobre colores muy claros el ícono se pinta oscuro para que se vea.
+const ink = (hex) => { const n = parseInt(String(hex).slice(1), 16); return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 175 ? "#14201c" : "#fff"; };
+const ico = (c) => `<span class="ico" style="background:${esc(c.color)};color:${ink(c.color)}">${svg(c.icon)}</span>`;
 // Varias fuentes para el ícono oficial: si una falla se prueba la siguiente; al final quedan las iniciales.
 const logoSources = (d) => [`https://www.google.com/s2/favicons?domain=${d}&sz=128`, `https://icons.duckduckgo.com/ip3/${d}.ico`, `https://${d}/apple-touch-icon.png`];
 const bankImg = (b) => `<img src="${logoSources(b.domain)[0]}" data-domain="${b.domain}" data-try="0" alt="" referrerpolicy="no-referrer">`;
@@ -135,7 +147,7 @@ function moveSavings(g, type, amount, account) {
   if (!account) return toast(type === "save" ? "Elige de dónde sale la plata" : "Elige a dónde va la plata"), false;
   if (type === "save" && amount > balance(account)) return toast(`En ${acc(account).name} solo hay ${fmt(balance(account))}`), false;
   if (type === "unsave" && amount > saved(g)) return toast(`En esta meta solo hay ${fmt(saved(g))}`), false;
-  S.tx.push({ id: uid(), at: Date.now(), date: today(), type, amount, account, goal: g.id, note: g.name });
+  S.tx.push({ id: uid(), at: Date.now(), date: today(), time: nowTime(), type, amount, account, goal: g.id, note: g.name });
   return true;
 }
 // Lee una foto y la reduce para que quepa en la memoria del teléfono.
@@ -155,16 +167,16 @@ function readPhoto(file) {
 function txRow(t) {
   if (t.type === "save" || t.type === "unsave") {
     const out = t.type === "save";
-    return `<button class="row" data-tx="${t.id}">${ico({ icon: "piggy", color: "#3b4a7a" })}<div><p>${esc(t.note)}</p><p class="mut">${out ? "Ahorro desde " : "Retiro hacia "}${esc(acc(t.account).name)}</p></div><b>${out ? "-" : "+"}${fmt(t.amount)}</b></button>`;
+    return `<button class="row" data-tx="${t.id}">${ico({ icon: "piggy", color: "#3b4a7a" })}<div><p>${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${out ? "Ahorro desde " : "Retiro hacia "}${esc(acc(t.account).name)}</p></div><b>${out ? "-" : "+"}${fmt(t.amount)}</b></button>`;
   }
-  if (t.type === "transfer") return `<button class="row" data-tx="${t.id}">${ico({ icon: "transfer", color: "#5a6a8a" })}<div><p>${esc(acc(t.account).name)} → ${esc(acc(t.to).name)}</p><p class="mut">${esc(t.note || "Transferencia")}</p></div><b>${fmt(t.amount)}</b></button>`;
+  if (t.type === "transfer") return `<button class="row" data-tx="${t.id}">${ico({ icon: "transfer", color: "#5a6a8a" })}<div><p>${esc(acc(t.account).name)} → ${esc(acc(t.to).name)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${esc(t.note || "Transferencia")}</p></div><b>${fmt(t.amount)}</b></button>`;
   const c = cat(t.cat), inc = t.type === "income";
-  return `<button class="row" data-tx="${t.id}">${ico(c)}<div><p>${esc(t.note || c.name)}</p><p class="mut">${esc(c.name)} · ${esc(acc(t.account).name)}${t.source ? " · " + esc(t.source) : ""}</p></div><b class="${inc ? "in" : "out"}">${inc ? "+" : "-"}${fmt(t.amount)}</b></button>`;
+  return `<button class="row" data-tx="${t.id}">${ico(c)}<div><p>${esc(t.note || c.name)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${esc(c.name)} · ${esc(acc(t.account).name)}${t.source ? " · " + esc(t.source) : ""}</p></div><b class="${inc ? "in" : "out"}">${inc ? "+" : "-"}${fmt(t.amount)}</b></button>`;
 }
 function txList(list) {
   if (!list.length) return `<div class="empty">Aquí aparecerán tus movimientos.<br>Toca ＋ o el micrófono.</div>`;
   const days = {};
-  [...list].sort((a, b) => b.date.localeCompare(a.date) || b.at - a.at).slice(0, 250).forEach((t) => (days[t.date] ||= []).push(t));
+  [...list].sort(newest).slice(0, 250).forEach((t) => (days[t.date] ||= []).push(t));
   return Object.entries(days).map(([d, l]) => `<div class="day"><span>${d === today() ? "Hoy" : nice(day(d), { weekday: "short", day: "numeric", month: "short" })}</span><span>${fmt(sum(l, "income") - sum(l, "expense"))}</span></div><div class="card">${l.map(txRow).join("")}</div>`).join("");
 }
 
@@ -322,7 +334,7 @@ function sheet(html) {
 function close() { stopVoice(); document.activeElement?.blur(); document.body.classList.remove("open"); }
 
 const options = (list, sel) => list.map((x) => `<option value="${x.id}" ${x.id === sel ? "selected" : ""}>${esc(x.name)}</option>`).join("");
-const tile = (c, attrs, on) => `<button type="button" ${attrs} class="tile ${on ? "on" : ""}"><span style="background:${esc(c.color)}">${svg(c.icon)}</span><small>${esc(c.name)}</small></button>`;
+const tile = (c, attrs, on) => `<button type="button" ${attrs} class="tile ${on ? "on" : ""}"><span style="background:${esc(c.color)};color:${ink(c.color)}">${svg(c.icon)}</span><small>${esc(c.name)}</small></button>`;
 const catsOf = (type) => S.cats.filter((c) => c.type === type && !c.hidden);
 const chips = (name, sel) => `<div class="chips" data-chips="${name}">${S.accounts.map((a) => `<button type="button" data-v="${a.id}" class="${a.id === sel ? "on" : ""}">${esc(a.name)}</button>`).join("")}</div>`;
 const decimals = () => cur()[1] > 0;
@@ -336,7 +348,7 @@ function bindChips(root, onPick) {
 const TYPES = ["expense", "income", "transfer"];
 function editTx(t) {
   const isNew = !t.id;
-  const d = { type: "expense", amount: 0, account: S.accounts[0].id, date: today(), note: "", ...t };
+  const d = { type: "expense", amount: 0, account: S.accounts[0].id, date: today(), time: isNew ? nowTime() : "", note: "", ...t };
   const pick = { expense: d.type === "expense" && d.cat || catsOf("expense")[0].id, income: d.type === "income" && d.cat || catsOf("income")[0].id };
   d.to ||= S.accounts.find((a) => a.id !== d.account)?.id;
   const panel = (type) => `<div class="tp"><div class="grid">${catsOf(type).map((c) => tile(c, `data-pick="${type}" data-id="${c.id}"`, c.id === pick[type])).join("")}</div></div>`;
@@ -345,7 +357,7 @@ function editTx(t) {
     <p class="lbl center" id="fromLbl"></p>${chips("account", d.account)}
     <div id="tpager">${panel("expense")}${panel("income")}<div class="tp"><p class="lbl center">Hacia</p>${chips("to", d.to)}</div></div>
     <input id="note" class="field" placeholder="Nota" value="${esc(d.note)}">
-    <input id="date" type="date" class="field" value="${d.date}">
+    <div class="two"><div>${lbl("Fecha")}<input id="date" type="date" class="field" value="${d.date}"></div><div>${lbl("Hora")}<input id="time" type="time" class="field" value="${d.time || ""}"></div></div>
     <button class="btn stick" id="ok">Guardar</button>${isNew ? "" : '<button class="btn del" id="rm">Eliminar</button>'}`);
   const tp = $("#tpager"), sg = $("#sheetBody .seg"), panels = $$(".tp", tp);
   const paintType = () => {
@@ -366,7 +378,7 @@ function editTx(t) {
   $$("[data-pick]").forEach((b) => (b.onclick = () => { pick[b.dataset.pick] = b.dataset.id; $$(`[data-pick="${b.dataset.pick}"]`).forEach((x) => x.classList.toggle("on", x === b)); }));
   bindChips($("#sheetBody"), (name, v) => (d[name] = v));
   $("#ok").onclick = () => {
-    Object.assign(d, { amount: num("amt"), note: val("note"), date: val("date") || today() });
+    Object.assign(d, { amount: num("amt"), note: val("note"), date: val("date") || today(), time: val("time") });
     if (d.amount <= 0) return toast("Escribe el valor");
     if (d.type === "transfer") { if (!d.to || d.to === d.account) return toast("Elige dos cuentas distintas"); delete d.cat; }
     else d.cat = pick[d.type];
@@ -389,7 +401,7 @@ function voice() {
     items = Parser.parse(said.value, S.cats.filter((c) => !c.hidden), S.accounts);
     $("#found").innerHTML = items.length ? `<div class="card" style="margin-top:12px">${items.map((t) => `<div class="row">${ico(cat(t.cat))}<div><p>${esc(cat(t.cat).name)}</p><p class="mut">${t.type === "income" ? "Ingreso" : "Gasto"} · ${esc(acc(t.account).name)}</p></div><b class="${t.type === "income" ? "in" : "out"}">${fmt(t.amount)}</b></div>`).join("")}</div><button class="btn" id="ok">Guardar</button>${items.length === 1 ? '<button class="btn alt" id="fix">Corregir</button>' : ""}` : "";
     if (!items.length) return;
-    $("#ok").onclick = () => { items.forEach((t) => S.tx.push({ ...t, id: uid(), at: Date.now(), date: today(), source: "Voz" })); save(); close(); render(true); toast("Guardado ✓"); };
+    $("#ok").onclick = () => { items.forEach((t) => S.tx.push({ ...t, id: uid(), at: Date.now(), date: today(), time: nowTime(), source: "Voz" })); save(); close(); render(true); toast("Guardado ✓"); };
     if ($("#fix")) $("#fix").onclick = () => editTx({ ...items[0] });
   };
   said.oninput = preview;
@@ -419,7 +431,7 @@ function runRecurring() {
   let n = 0;
   for (const r of S.recurring) {
     while (r.next <= today() && n < 200) {
-      S.tx.push({ id: uid(), at: Date.now(), date: r.next, type: r.type, amount: r.amount, cat: r.cat, account: r.account, note: r.note, source: "Habitual" });
+      S.tx.push({ id: uid(), at: Date.now(), date: r.next, time: r.next === today() ? nowTime() : "", type: r.type, amount: r.amount, cat: r.cat, account: r.account, note: r.note, source: "Habitual" });
       r.next = following(r.next, r.every, r.dom); n++;
     }
   }
@@ -476,6 +488,44 @@ function catsSheet() {
 }
 const COLORS = ["#ef4444","#f97316","#f2a81e","#d9a906","#4fa83a","#14903c","#2faa97","#0a66b3","#2f78d0","#6366f1","#8b6fe8","#c044f5","#ec4899","#b35410","#7d8294","#3f4659"];
 const lbl = (t) => `<label class="lbl">${t}</label>`;
+
+/* ---------- Color libre (rueda) e íconos por categoría ---------- */
+function hsv2hex(h, s, v) {
+  const f = (n) => { const k = (n + h / 60) % 6; return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0"); };
+  return "#" + f(5) + f(3) + f(1);
+}
+function hex2hsv(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, max ? d / max : 0, max];
+}
+const colorPicker = (color) => `<div class="swatches">${COLORS.map((k) => `<button type="button" data-color="${k}" aria-label="Color ${k}" class="${k === color ? "on" : ""}" style="background:${k}"></button>`).join("")}<button type="button" id="wbtn" class="rainbow ${COLORS.includes(color) ? "" : "on"}" aria-label="Rueda de color"></button></div>
+  <div id="wbox" ${COLORS.includes(color) ? "hidden" : ""}><div id="wheel"><i></i><b></b></div><input id="wv" type="range" min="25" max="100" aria-label="Brillo"><div id="wout"></div></div>`;
+function bindColor(start, onChange) {
+  let [h, s, v] = hex2hsv(start);
+  const wheel = $("#wheel"), bright = $("#wv");
+  const paintWheel = (hex) => {
+    const a = (h * Math.PI) / 180, dot = $("b", wheel);
+    dot.style.left = 50 + Math.sin(a) * s * 50 + "%"; dot.style.top = 50 - Math.cos(a) * s * 50 + "%"; dot.style.background = hex;
+    $("i", wheel).style.opacity = 1 - v; bright.style.setProperty("--full", hsv2hex(h, s, 1));
+    $("#wout").textContent = hex.toUpperCase(); $("#wout").style.background = hex; $("#wout").style.color = ink(hex);
+  };
+  const pick = (hex) => { $$("[data-color]").forEach((x) => x.classList.toggle("on", x.dataset.color === hex)); $("#wbtn").classList.toggle("on", !COLORS.includes(hex)); paintWheel(hex); onChange(hex); };
+  const touch = (e) => {
+    const r = wheel.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    h = ((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360; s = Math.min(1, Math.hypot(x, y) / (r.width / 2));
+    pick(hsv2hex(h, s, v));
+  };
+  wheel.onpointerdown = (e) => { wheel.setPointerCapture(e.pointerId); touch(e); };
+  wheel.onpointermove = (e) => { if (wheel.hasPointerCapture(e.pointerId)) touch(e); };
+  bright.value = Math.round(v * 100);
+  bright.oninput = () => { v = bright.value / 100; pick(hsv2hex(h, s, v)); };
+  $("#wbtn").onclick = () => { $("#wbox").hidden = !$("#wbox").hidden; if (!$("#wbox").hidden) $("#wbox").scrollIntoView({ block: "nearest", behavior: "smooth" }); };
+  $$("[data-color]").forEach((x) => (x.onclick = () => { [h, s, v] = hex2hsv(x.dataset.color); bright.value = Math.round(v * 100); pick(x.dataset.color); }));
+  paintWheel(start);
+}
+const iconPicker = (icon, color) => `<div class="icons" style="--c:${esc(color)};--k:${ink(color)}">${ICON_GROUPS.map(([title, keys]) => `<h4>${title}</h4>${keys.split(" ").filter((k) => ICONS[k]).map((k) => `<button type="button" data-icon="${k}" aria-label="${k}" class="${k === icon ? "on" : ""}">${svg(k)}</button>`).join("")}`).join("")}</div>`;
 const actions = {
   prev() { ui.offset--; ui.cat = null; render(true); },
   next() { if (ui.offset < 0) { ui.offset++; ui.cat = null; render(true); } },
@@ -504,22 +554,23 @@ const actions = {
     sheet(`<h3>Cuentas</h3>${S.accounts.map((a) => `<button class="row" data-act="account" data-id="${a.id}">${logo(a)}<div>${esc(a.name)}</div><b>${fmt(balance(a.id))}</b></button>`).join("")}<button class="btn" data-act="newAccount">Agregar cuenta</button>`);
   },
   cats() { catsSheet(); },
+  report() { rep.offset = 0; rep.from ||= today().slice(0, 8) + "01"; rep.to ||= today(); reportSheet(); },
   cat(id) {
     const isNew = id.startsWith("new-");
     const c = isNew ? { type: id.slice(4), name: "", icon: "tag", color: "#2faa97" } : cat(id);
     let icon = c.icon, color = c.color;
     form(isNew ? "Nueva categoría" : "Categoría", `${lbl("Nombre")}<input id="n" class="field" value="${esc(c.name)}">
-      ${lbl("Color")}<div class="swatches">${COLORS.map((k) => `<button type="button" data-color="${k}" class="${k === color ? "on" : ""}" style="background:${k}"></button>`).join("")}</div>
-      ${lbl("Ícono")}<div class="icons" style="--c:${esc(color)}">${Object.keys(ICONS).filter((k) => !["menu","mic","plus","chevron","back","download","upload","reset","grid","search","sheet"].includes(k)).map((k) => `<button type="button" data-icon="${k}" class="${k === icon ? "on" : ""}">${svg(k)}</button>`).join("")}</div>`,
+      ${lbl("Color")}${colorPicker(color)}
+      ${lbl("Ícono")}${iconPicker(icon, color)}`,
       () => {
         if (!val("n")) return toast("Escribe el nombre"), false;
         const o = { name: val("n"), icon, color };
         if (isNew) S.cats.push({ id: uid(), type: c.type, ...o }); else Object.assign(c, o);
       },
       !isNew && !/otros$/.test(id) && (() => { c.hidden = true; delete S.budgets[id]; }));
-    const mark = (attr, v) => $$(`[data-${attr}]`).forEach((x) => x.classList.toggle("on", x.dataset[attr] === v));
-    $$("[data-icon]").forEach((b) => (b.onclick = () => mark("icon", (icon = b.dataset.icon))));
-    $$("[data-color]").forEach((b) => (b.onclick = () => { mark("color", (color = b.dataset.color)); $(".icons").style.setProperty("--c", color); }));
+    const mark = (v) => $$("[data-icon]").forEach((x) => x.classList.toggle("on", x.dataset.icon === v));
+    $$("[data-icon]").forEach((x) => (x.onclick = () => mark((icon = x.dataset.icon))));
+    bindColor(color, (v) => { color = v; const box = $(".icons"); box.style.setProperty("--c", v); box.style.setProperty("--k", ink(v)); });
   },
   budget(id) {
     const list = S.cats.filter((c) => c.type === "expense" && !c.hidden);
@@ -615,12 +666,12 @@ const actions = {
   },
   csv() {
     const q = (v) => `"${String(v ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = [["Fecha", "Tipo", "Valor", "Categoría", "Cuenta", "Nota"], ...S.tx.map((t) => [t.date, { expense: "Gasto", income: "Ingreso", transfer: "Transferencia", save: "Ahorro", unsave: "Retiro de ahorro" }[t.type], t.amount, t.cat ? cat(t.cat).name : "", acc(t.account).name, t.note])];
+    const rows = [["Fecha", "Hora", "Tipo", "Valor", "Categoría", "Cuenta", "Nota"], ...S.tx.map((t) => [t.date, t.time || "", { expense: "Gasto", income: "Ingreso", transfer: "Transferencia", save: "Ahorro", unsave: "Retiro de ahorro" }[t.type], t.amount, t.cat ? cat(t.cat).name : "", acc(t.account).name, t.note])];
     download("finora.csv", "\ufeff" + rows.map((r) => r.map(q).join(";")).join("\n"), "text/csv");
   },
 };
 
-const MENU = [["accounts", "wallet", "Cuentas"], ["cats", "grid", "Categorías"], ["me", "user", "Mi perfil y moneda"],
+const MENU = [["accounts", "wallet", "Cuentas"], ["cats", "grid", "Categorías"], ["report", "chart", "Informe financiero"], ["me", "user", "Mi perfil y moneda"],
   ["export", "download", "Guardar copia"], ["import", "upload", "Restaurar copia"], ["csv", "sheet", "Exportar a Excel (CSV)"], ["reset", "reset", "Empezar de nuevo"]];
 function openDrawer() {
   $("#drawerBody").innerHTML = `<div class="who"><img src="finora-180.png" alt=""><div><b>${esc(S.name || "Finora")}</b><p class="mut">${fmt(S.accounts.reduce((n, a) => n + balance(a.id), 0))}</p></div></div>
@@ -691,6 +742,7 @@ document.addEventListener("click", (e) => {
   else if (d.seg) {
     ui[d.seg] = d.v;
     if (d.seg === "ktype") return catsSheet();
+    if (d.seg === "runit") { rep.offset = 0; return reportSheet(); }
     if (d.seg === "unit") ui.offset = 0;
     ui.cat = null; render(true);
   }
