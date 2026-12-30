@@ -42,7 +42,7 @@ h2 button{font-size:15px;color:var(--acc);font-weight:600}
 .donut{display:block;width:230px;height:230px;margin:4px auto;transform:rotate(-90deg)}
 .donut circle{stroke-width:22;stroke-linecap:butt;animation:draw .9s var(--ease) both}
 @keyframes draw{from{stroke-dasharray:0 999}}
-.donutw{position:relative}.donutw div{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:700}
+.donutw{position:relative}.donutw div{pointer-events:none;position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:700}
 .row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 0;content-visibility:auto;contain-intrinsic-size:auto 62px}
 .row+.row{border-top:.5px solid var(--edge)}
 .ico{flex:0 0 42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:21px}
@@ -87,7 +87,7 @@ header{position:fixed;top:0;left:0;right:0;z-index:4;display:grid;grid-template-
 header h1{font-size:19px;text-align:center;letter-spacing:-.3px}
 #menu{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
 #pager{position:fixed;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior:none;scrollbar-width:none}
-#pager::-webkit-scrollbar,#tpager::-webkit-scrollbar{display:none}
+#pager::-webkit-scrollbar{display:none}
 .page{flex:0 0 100%;height:100%;overflow-y:auto;overscroll-behavior-y:contain;scroll-snap-align:start;scroll-snap-stop:always;scrollbar-width:none;
 padding:calc(env(safe-area-inset-top) + 68px) max(16px,calc(50% - 264px)) calc(env(safe-area-inset-bottom) + 110px)}
 .page::-webkit-scrollbar{display:none}
@@ -143,8 +143,12 @@ padding:calc(env(safe-area-inset-top) + 68px) max(16px,calc(50% - 264px)) calc(e
 .chips button.on{background:var(--acc);color:#fff}
 .chips button:last-child:nth-child(odd):not(.three button){grid-column:1/-1}
 .chips.three button:last-child{grid-column:auto}
-#tpager{display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -18px 6px}
-.tp{flex:0 0 100%;padding:3px 18px;scroll-snap-align:start;scroll-snap-stop:always}
+#tpager{margin:0 -18px 6px;overflow:hidden;touch-action:pan-y}
+.tp{display:none;padding:3px 18px;min-height:96px}
+.tp.on{display:block}
+.tp.from-right{animation:fromR .28s var(--ease)}.tp.from-left{animation:fromL .28s var(--ease)}
+@keyframes fromR{from{opacity:0;transform:translate3d(36px,0,0)}}
+@keyframes fromL{from{opacity:0;transform:translate3d(-36px,0,0)}}
 .swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-bottom:12px}
 .swatches button{aspect-ratio:1;border-radius:10px}
 .swatches button.on{box-shadow:0 0 0 3px var(--fg)}
@@ -225,3 +229,46 @@ label.btn{cursor:pointer}
 .kpis small{display:block;font-size:11px;color:var(--mut)}
 #repSvg{display:block;width:100%;height:auto;margin-top:6px}
 #repSvg text{font-size:10px;fill:var(--mut)}
+.donut circle{cursor:pointer;transition:opacity .25s,stroke-width .25s}
+.donut circle.dim{opacity:.35}.donut circle.sel{stroke-width:28}
+#sheet.full{left:0;right:0;bottom:0;height:100dvh;max-height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top)}
+#sheet.full .grab{display:none}
+#sheet.full #sheetBody{flex:1}
+.topbar{position:sticky;top:0;z-index:3;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin:0 -18px 8px;padding:12px 14px 8px;background:#12211c}
+.topbar h3{margin:0!important}
+.topbar button{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(128,160,148,.16)}
+@media (prefers-color-scheme:light){.topbar{background:#f6faf8}}
+.secs{font-size:13px;color:var(--mut);columns:2;margin-bottom:12px}.secs li{break-inside:avoid;margin-bottom:4px}
+.stickbox{position:sticky;bottom:0;z-index:2;padding:4px 0 2px;background:#12211c}
+@media (prefers-color-scheme:light){.stickbox{background:#f6faf8}}
+.busy{display:flex;gap:10px;justify-content:center;align-items:center;opacity:.85}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ph{fill:currentColor;stroke:none}.ph [opacity]{opacity:.38}
+
+/* Pantalla de carga: la cartera y sus tarjetas */
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#073a2c;animation:splashOut .45s ease 1.55s forwards}
+#splash svg{width:min(46vw,190px);height:auto;overflow:visible;stroke:none}
+#splash .c1,#splash .c2,#splash .flap{transform-box:fill-box;transform-origin:50% 100%}
+#splash .c1{animation:card1 1s cubic-bezier(.3,1.4,.5,1) .25s both}
+#splash .c2{animation:card2 1s cubic-bezier(.3,1.4,.5,1) .4s both}
+#splash .flap{animation:pop .5s cubic-bezier(.3,1.5,.5,1) both}
+#splash p{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 56px);text-align:center;font-weight:800;letter-spacing:6px;color:#f8f4ee;animation:fadeIn .6s ease .6s both}
+@keyframes card1{from{transform:translate3d(0,26px,0) rotate(0)}to{transform:translate3d(-3px,-13px,0) rotate(-5deg)}}
+@keyframes card2{from{transform:translate3d(0,20px,0) rotate(0)}to{transform:translate3d(2px,-7px,0) rotate(3deg)}}
+@keyframes pop{from{transform:scale(.9)}}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes splashOut{to{opacity:0;visibility:hidden}}
+@media (prefers-reduced-motion:reduce){#splash{display:none}}
+#sheet.full .icons{max-height:none;overflow:visible}
+#sheet.full #ok{position:sticky;bottom:0;z-index:2;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+
+/* Acceso */
+#gate{position:fixed;inset:0;z-index:18;overflow-y:auto;display:flex;padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);background:radial-gradient(100% 60% at 50% 0,#14503c,transparent 75%),#08120f;color:#f4f8f6;--fg:#f4f8f6;--mut:#9fb5ac}
+.gbox{margin:auto;width:100%;max-width:380px;text-align:center}
+.gbox img{width:92px;height:92px;border-radius:24px;margin-bottom:12px}
+.gbox>p.mut{font-size:15px;margin:4px 0 18px}
+.gbox>p.small{font-size:12px;margin:18px 0 0}
+.gbox .field{background:rgba(255,255,255,.09);font-size:16px}
+.btn:disabled{opacity:.5}
+.account{padding:10px;word-break:break-all}

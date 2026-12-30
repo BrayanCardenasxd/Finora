@@ -1,5 +1,5 @@
-const CACHE = "finora-10";
-const FILES = ["./", "index.html", "app.css", "app.js", "report.js", "parser.js", "icons.js", "manifest.webmanifest", "finora-180.png", "finora-512.png", "billete.jpg"];
+const CACHE = "finora-12";
+const FILES = ["./", "index.html", "app.css", "app.js", "report.js", "parser.js", "icons.js", "manifest.webmanifest", "finora-180.png", "finora-512.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "billete.jpg", "config.js", "firebase.js", "nube.js"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
@@ -23,5 +23,7 @@ self.addEventListener("fetch", (e) => {
     return r;
   });
   e.waitUntil(fresh.catch(() => {}));
+  // La configuración se pide primero a internet para que un cambio se note de una vez.
+  if (e.request.url.endsWith("/config.js")) return e.respondWith(fresh.catch(() => caches.match(e.request)));
   e.respondWith(caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })).then((hit) => hit || fresh));
 });

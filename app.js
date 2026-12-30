@@ -26,14 +26,12 @@ const nice = (d, o = { day: "numeric", month: "short" }) => d.toLocaleDateString
 
 const C = (id, type, name, icon, color) => ({ id, type, name, icon, color });
 const CATS = [
-  C("comidas","expense","Comidas","hamburger","#f2a81e"), C("gasolina","expense","Gasolina","moto","#4fa83a"), C("yo","expense","Yo","smile","#ef4444"),
-  C("inversion","expense","Inversión","trend","#c044f5"), C("amor","expense","Amor","heart","#8b6fe8"), C("celular","expense","Plan celular","phone","#2f78d0"),
-  C("hielo","expense","Hielo","snow","#7fa8bd"), C("porcentaje","expense","%","percent","#d9a906"), C("gym","expense","Gym","dumbbell","#e8453c"),
-  C("otros","expense","Otros","help","#7d8294"), C("mantenimiento","expense","Mantenimiento moto","wrench","#f97316"), C("ocio","expense","Ocio","game","#2faa97"),
-  C("spotify","expense","Spotify","music","#14903c"), C("prestamos","expense","Préstamos","handcoins","#0a66b3"), C("ahorro","expense","Ahorro","piggy","#b35410"),
-  C("in_salario","income","Salario","work","#2f78d0"), C("in_santoperro","income","Santo Perro","sandwich","#565a70"), C("in_otros","income","Otros","help","#4fa83a"),
-  C("in_gaseosas","income","Gaseosas","soda","#f97316"), C("in_pension","income","Pensión","cash","#8b79c2"), C("in_prestamos","income","Préstamos","coins","#8a7270"),
-  C("in_reventa","income","Reventa","package","#2fae9a"), C("in_parchedog","income","Parche Dog Sincelejo","pizza","#6b5b8a"), C("in_comanda","income","APP comanda","receipt","#e8602c"),
+  C("comidas","expense","Comida","hamburger","#f2a81e"), C("mercado","expense","Mercado","basket","#4fa83a"), C("transporte","expense","Transporte","bus","#2f78d0"),
+  C("gasolina","expense","Gasolina","fuel","#f97316"), C("hogar","expense","Hogar","house","#b35410"), C("servicios","expense","Servicios","bulb","#d9a906"),
+  C("celular","expense","Celular e internet","phone","#0a66b3"), C("salud","expense","Salud","health","#ef4444"), C("educacion","expense","Educación","study","#6366f1"),
+  C("ropa","expense","Ropa","shirt","#8b6fe8"), C("ocio","expense","Ocio","game","#2faa97"), C("suscripciones","expense","Suscripciones","repeat","#c044f5"), C("otros","expense","Otros","help","#7d8294"),
+  C("in_salario","income","Salario","work","#2f78d0"), C("in_negocio","income","Negocio","store","#14903c"), C("in_ventas","income","Ventas","package","#2faa97"),
+  C("in_extra","income","Trabajo extra","handshake","#f97316"), C("in_inversiones","income","Inversiones","trend","#c044f5"), C("in_regalos","income","Regalos","gift","#ec4899"), C("in_otros","income","Otros","help","#7d8294"),
 ];
 // Las marcas se muestran con el ícono oficial que publica cada sitio; si no carga, quedan las iniciales.
 const BANKS = [["nequi","Nequi","nequi.com.co","#da0081"],["daviplata","Daviplata","daviplata.com","#e1251b"],["bancolombia","Bancolombia","bancolombia.com","#2c2a29"],
@@ -72,7 +70,7 @@ function migrate(data) {
 let S;
 try { S = migrate(JSON.parse(localStorage.getItem(KEY) || "{}")); } catch { S = fresh(); }
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); return true; }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); window.onSaved?.(); return true; }
   catch { toast("No se pudo guardar en este navegador"); return false; }
 }
 
@@ -83,7 +81,7 @@ const balance = (id) => S.tx.reduce((n, t) => {
   return t.account === id ? n + (t.type === "income" || t.type === "unsave" ? t.amount : -t.amount) : n;
 }, acc(id).initial || 0);
 
-const ui = { tab: "home", type: "expense", unit: "month", offset: 0, view: "bars", cat: null, from: today(), to: today(), runit: "month", ctype: "all", cunit: "month", ktype: "expense" };
+const ui = { tab: "home", type: "expense", unit: "month", offset: 0, view: "bars", cat: null, from: today(), to: today(), ctype: "all", cunit: "month", ktype: "expense" };
 
 function range(unit, offset, src = ui) {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth(), d = n.getDate();
@@ -203,8 +201,8 @@ const views = {
       let acum = 0;
       graph = `<div class="donutw"><svg class="donut" viewBox="0 0 230 230">${totals.map(([id, v]) => {
         const len = (v / total) * 578, o = acum; acum += len;
-        return `<circle cx="115" cy="115" r="92" style="stroke:${esc(cat(id).color)};stroke-dasharray:${Math.max(len - 3, 1)} 999;stroke-dashoffset:${-o}" data-cat="${id}"/>`;
-      }).join("")}</svg><div>${fmt(total)}</div></div>`;
+        return `<circle cx="115" cy="115" r="92" style="stroke:${esc(cat(id).color)};stroke-dasharray:${Math.max(len - 3, 1)} 999;stroke-dashoffset:${-o}" data-cat="${id}" class="${ui.cat === id ? "sel" : ui.cat ? "dim" : ""}"/>`;
+      }).join("")}</svg><div>${fmt(ui.cat ? sum(list.filter((t) => t.cat === ui.cat), ui.type) : total)}</div></div>`;
     }
     const shown = ui.cat ? list.filter((t) => t.cat === ui.cat) : all;
     const total$ = fmt(S.accounts.reduce((n, a) => n + balance(a.id), 0));
@@ -217,7 +215,7 @@ const views = {
       ${ui.unit === "custom" ? `<div style="display:flex;gap:8px"><input type="date" class="field" data-date="from" value="${ui.from}"><input type="date" class="field" data-date="to" value="${ui.to}"></div>`
         : `<div class="period"><button data-act="prev">‹</button><span>${r.label}</span><button data-act="next" ${ui.offset >= 0 ? 'style="opacity:.2"' : ""}>›</button></div>`}
       ${graph}${totals.length ? `<button class="mut" data-act="view" style="display:block;margin:10px auto 0">Ver como ${ui.view === "bars" ? "dona" : "barras"}</button>` : ""}</div>
-      <h2>${ui.cat ? esc(cat(ui.cat).name) : "Movimientos"}${ui.cat ? '<button data-act="clear">Ver todo</button>' : '<button data-act="search">Buscar</button>'}</h2>
+      <h2>${ui.cat ? `<span>${esc(cat(ui.cat).name)}: ${fmt(sum(shown, ui.type))}</span>` : "Movimientos"}${ui.cat ? '<button data-act="clear">Ver todo</button>' : '<button data-act="search">Buscar</button>'}</h2>
       ${txList(shown)}`;
   },
   charts() {
@@ -324,8 +322,11 @@ function toast(msg) {
 }
 let rec = null;
 const closeDrawer = () => document.body.classList.remove("menu");
-function sheet(html) {
-  stopVoice(); closeDrawer();
+const topbar = (title) => `<div class="topbar"><button type="button" id="back" aria-label="Volver">${svg("back")}</button><h3>${title}</h3><span></span></div>`;
+let swipe = null; // gesto horizontal del formulario de movimientos
+function sheet(html, full) {
+  stopVoice(); closeDrawer(); swipe = null;
+  $("#sheet").classList.toggle("full", !!full);
   $("#sheetBody").innerHTML = html; $("#sheetBody").scrollTop = 0;
   $("#sheet").style.transform = "";
   document.body.classList.add("open");
@@ -351,7 +352,7 @@ function editTx(t) {
   const d = { type: "expense", amount: 0, account: S.accounts[0].id, date: today(), time: isNew ? nowTime() : "", note: "", ...t };
   const pick = { expense: d.type === "expense" && d.cat || catsOf("expense")[0].id, income: d.type === "income" && d.cat || catsOf("income")[0].id };
   d.to ||= S.accounts.find((a) => a.id !== d.account)?.id;
-  const panel = (type) => `<div class="tp"><div class="grid">${catsOf(type).map((c) => tile(c, `data-pick="${type}" data-id="${c.id}"`, c.id === pick[type])).join("")}</div></div>`;
+  const panel = (type) => `<div class="tp"><div class="grid">${catsOf(type).map((c) => tile(c, `data-pick="${type}" data-id="${c.id}"`, c.id === pick[type])).join("")}${tile({ icon: "plus", color: "#3a4a45", name: "Nueva" }, `data-newcat="${type}"`)}</div></div>`;
   sheet(`${seg("x", [["expense", "Gasto"], ["income", "Ingreso"], ["transfer", "Transferir"]], d.type)}
     ${moneyInput("amt", d.amount, "amount")}
     <p class="lbl center" id="fromLbl"></p>${chips("account", d.account)}
@@ -359,22 +360,27 @@ function editTx(t) {
     <input id="note" class="field" placeholder="Nota" value="${esc(d.note)}">
     <div class="two"><div>${lbl("Fecha")}<input id="date" type="date" class="field" value="${d.date}"></div><div>${lbl("Hora")}<input id="time" type="time" class="field" value="${d.time || ""}"></div></div>
     <button class="btn stick" id="ok">Guardar</button>${isNew ? "" : '<button class="btn del" id="rm">Eliminar</button>'}`);
-  const tp = $("#tpager"), sg = $("#sheetBody .seg"), panels = $$(".tp", tp);
-  const paintType = () => {
-    const p = Math.min(2, Math.max(0, tp.scrollLeft / (tp.clientWidth || 1))), i = Math.floor(p), f = p - i;
-    sg.style.setProperty("--i", p);
-    // La altura acompaña el dedo entre un panel y otro
-    tp.style.height = panels[i].offsetHeight * (1 - f) + panels[Math.min(2, i + 1)].offsetHeight * f + "px";
-    d.type = TYPES[Math.round(p)];
-    $$("button", sg).forEach((b, k) => b.classList.toggle("on", k === Math.round(p)));
+  const sg = $("#sheetBody .seg"), panels = $$(".tp");
+  // Solo se ve un panel a la vez: nunca se mezclan categorías de gasto e ingreso.
+  const setType = (k, dir) => {
+    d.type = TYPES[k];
+    sg.style.setProperty("--i", k); pills.x = String(k);
+    $$("button", sg).forEach((b, i) => b.classList.toggle("on", i === k));
+    panels.forEach((p, i) => { p.className = "tp" + (i === k ? " on" : ""); });
+    if (dir) panels[k].classList.add(dir > 0 ? "from-right" : "from-left");
     $("#amt").dataset.type = d.type;
     $("#fromLbl").textContent = d.type === "transfer" ? "Desde" : "";
   };
-  sg.classList.add("live");
-  tp.scrollLeft = TYPES.indexOf(d.type) * tp.clientWidth;
-  paintType();
-  tp.addEventListener("scroll", paintType, { passive: true });
-  $$("button", sg).forEach((b, k) => (b.onclick = (e) => { e.stopPropagation(); tp.scrollTo({ left: k * tp.clientWidth, behavior: "smooth" }); }));
+  const change = (k) => { const now = TYPES.indexOf(d.type); if (k !== now && k >= 0 && k < 3) setType(k, k - now); };
+  setType(TYPES.indexOf(d.type), 0);
+  $$("button", sg).forEach((b, k) => (b.onclick = (e) => { e.stopPropagation(); change(k); }));
+  swipe = { change: (dir) => change(TYPES.indexOf(d.type) + dir) };
+  $$("[data-newcat]").forEach((b) => (b.onclick = () => {
+    const type = b.dataset.newcat;
+    const draft = { ...d, type, amount: num("amt"), note: val("note"), date: val("date"), time: val("time"), cat: pick[type] };
+    let made;
+    actions.cat("new-" + type, () => editTx({ ...draft, cat: made || draft.cat }), (id) => (made = id));
+  }));
   $$("[data-pick]").forEach((b) => (b.onclick = () => { pick[b.dataset.pick] = b.dataset.id; $$(`[data-pick="${b.dataset.pick}"]`).forEach((x) => x.classList.toggle("on", x === b)); }));
   bindChips($("#sheetBody"), (name, v) => (d[name] = v));
   $("#ok").onclick = () => {
@@ -431,7 +437,7 @@ function runRecurring() {
   let n = 0;
   for (const r of S.recurring) {
     while (r.next <= today() && n < 200) {
-      S.tx.push({ id: uid(), at: Date.now(), date: r.next, time: r.next === today() ? nowTime() : "", type: r.type, amount: r.amount, cat: r.cat, account: r.account, note: r.note, source: "Habitual" });
+      S.tx.push({ id: `h-${r.id}-${r.next}`, at: Date.now(), date: r.next, time: r.next === today() ? nowTime() : "", type: r.type, amount: r.amount, cat: r.cat, account: r.account, note: r.note, source: "Habitual" });
       r.next = following(r.next, r.every, r.dom); n++;
     }
   }
@@ -446,10 +452,13 @@ function download(name, text, type) {
   if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; a.click();
 }
-function form(title, html, onSave, onDelete) {
-  sheet(`<h3>${title}</h3>${html}<button class="btn" id="ok">Guardar</button>${onDelete ? '<button class="btn del" id="rm">Eliminar</button>' : ""}`);
-  $("#ok").onclick = () => { if (onSave() !== false) { save(); close(); render(true); } };
-  if (onDelete) $("#rm").onclick = () => { if (confirm("¿Eliminar?")) { if (onDelete() !== false) { save(); close(); render(true); } } };
+// Con "back" el formulario ocupa toda la pantalla y regresa a donde estabas.
+function form(title, html, onSave, onDelete, back) {
+  sheet(`${back ? topbar(title) : `<h3>${title}</h3>`}${html}<button class="btn" id="ok">Guardar</button>${onDelete ? '<button class="btn del" id="rm">Eliminar</button>' : ""}`, !!back);
+  const done = () => { save(); render(true); if (back) back(true); else close(); };
+  $("#ok").onclick = () => { if (onSave() !== false) done(); };
+  if (onDelete) $("#rm").onclick = () => { if (confirm("¿Eliminar?")) { if (onDelete() !== false) done(); } };
+  if (back) $("#back").onclick = () => back(false);
 }
 const bankGrid = (list) => list.map((b) => `<button type="button" class="bank" data-bank="${b.id}">${logo({ bank: b.id })}<small>${esc(b.name)}</small></button>`).join("");
 // Reduce la imagen elegida para guardarla como logo
@@ -483,8 +492,9 @@ function accountForm(id, preset) {
   $("#lf").onchange = async (e) => { try { custom = await readLogo(e.target.files[0]); $("#lg").innerHTML = logo({ logo: custom }); } catch { toast("No pude leer esa imagen"); } };
 }
 function catsSheet() {
-  sheet(`<h3>Categorías</h3>${seg("ktype", [["expense", "Gastos"], ["income", "Ingresos"]], ui.ktype)}
-    <div class="grid">${catsOf(ui.ktype).map((c) => tile(c, `data-act="cat" data-id="${c.id}"`)).join("")}${tile({ icon: "plus", color: "#3a4a45", name: "Nueva" }, `data-act="cat" data-id="new-${ui.ktype}"`)}</div>`);
+  sheet(`${topbar("Categorías")}${seg("ktype", [["expense", "Gastos"], ["income", "Ingresos"]], ui.ktype)}
+    <div class="grid">${catsOf(ui.ktype).map((c) => tile(c, `data-act="cat" data-id="${c.id}"`)).join("")}${tile({ icon: "plus", color: "#3a4a45", name: "Nueva" }, `data-act="cat" data-id="new-${ui.ktype}"`)}</div>`, true);
+  $("#back").onclick = close;
 }
 const COLORS = ["#ef4444","#f97316","#f2a81e","#d9a906","#4fa83a","#14903c","#2faa97","#0a66b3","#2f78d0","#6366f1","#8b6fe8","#c044f5","#ec4899","#b35410","#7d8294","#3f4659"];
 const lbl = (t) => `<label class="lbl">${t}</label>`;
@@ -555,7 +565,7 @@ const actions = {
   },
   cats() { catsSheet(); },
   report() { rep.offset = 0; rep.from ||= today().slice(0, 8) + "01"; rep.to ||= today(); reportSheet(); },
-  cat(id) {
+  cat(id, back = catsSheet, onNew) {
     const isNew = id.startsWith("new-");
     const c = isNew ? { type: id.slice(4), name: "", icon: "tag", color: "#2faa97" } : cat(id);
     let icon = c.icon, color = c.color;
@@ -565,9 +575,9 @@ const actions = {
       () => {
         if (!val("n")) return toast("Escribe el nombre"), false;
         const o = { name: val("n"), icon, color };
-        if (isNew) S.cats.push({ id: uid(), type: c.type, ...o }); else Object.assign(c, o);
+        if (isNew) { const n = { id: uid(), type: c.type, ...o }; S.cats.push(n); onNew?.(n.id); } else Object.assign(c, o);
       },
-      !isNew && !/otros$/.test(id) && (() => { c.hidden = true; delete S.budgets[id]; }));
+      !isNew && !/otros$/.test(id) && (() => { c.hidden = true; delete S.budgets[id]; }), back);
     const mark = (v) => $$("[data-icon]").forEach((x) => x.classList.toggle("on", x.dataset.icon === v));
     $$("[data-icon]").forEach((x) => (x.onclick = () => mark((icon = x.dataset.icon))));
     bindColor(color, (v) => { color = v; const box = $(".icons"); box.style.setProperty("--c", v); box.style.setProperty("--k", ink(v)); });
@@ -624,7 +634,7 @@ const actions = {
     };
   },
   recurring(id) {
-    const r = S.recurring.find((x) => x.id === id) || { type: "expense", amount: 0, cat: "spotify", account: S.accounts[0].id, note: "", every: "month", next: "" };
+    const r = S.recurring.find((x) => x.id === id) || { type: "expense", amount: 0, cat: catsOf("expense")[0]?.id, account: S.accounts[0].id, note: "", every: "month", next: "" };
     form("Pago habitual", `${lbl("Categoría")}<select id="c" class="field">${options(S.cats.filter((c) => !c.hidden).map((c) => ({ ...c, name: c.name + (c.type === "income" ? " (ingreso)" : "") })), r.cat)}</select>${lbl("Valor")}${moneyInput("v", r.amount)}${lbl("Nota")}<input id="n" class="field" value="${esc(r.note)}">${lbl("Cuenta")}<select id="a" class="field">${options(S.accounts, r.account)}</select>${lbl("Se repite")}<select id="e" class="field"><option value="month" ${r.every === "month" ? "selected" : ""}>Cada mes</option><option value="week" ${r.every === "week" ? "selected" : ""}>Cada semana</option></select>${lbl("Fecha del próximo cobro")}<input id="d" type="date" class="field" value="${r.next}">`,
       () => {
         if (num("v") <= 0) return toast("Escribe el valor"), false;
@@ -648,7 +658,7 @@ const actions = {
       () => { S.name = val("n"); S.profile = { age: val("ag"), sex: val("sx") }; S.currency = val("mn"); });
   },
   reset() {
-    if (!confirm("Se borrarán tus movimientos y cuentas. Guarda antes una copia. ¿Continuar?")) return;
+    if (!confirm("Se borrarán tus movimientos y cuentas, en este teléfono y en tu cuenta. Guarda antes una copia. ¿Continuar?")) return;
     const key = S.key; S = fresh(); S.key = key; save(); closeDrawer(); render(true); welcome();
   },
   export() { download(`finora-copia-${today()}.json`, JSON.stringify(S), "application/json"); },
@@ -664,6 +674,7 @@ const actions = {
     };
     f.click();
   },
+  logout() { window.Nube.logout(); },
   csv() {
     const q = (v) => `"${String(v ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
     const rows = [["Fecha", "Hora", "Tipo", "Valor", "Categoría", "Cuenta", "Nota"], ...S.tx.map((t) => [t.date, t.time || "", { expense: "Gasto", income: "Ingreso", transfer: "Transferencia", save: "Ahorro", unsave: "Retiro de ahorro" }[t.type], t.amount, t.cat ? cat(t.cat).name : "", acc(t.account).name, t.note])];
@@ -675,7 +686,8 @@ const MENU = [["accounts", "wallet", "Cuentas"], ["cats", "grid", "Categorías"]
   ["export", "download", "Guardar copia"], ["import", "upload", "Restaurar copia"], ["csv", "sheet", "Exportar a Excel (CSV)"], ["reset", "reset", "Empezar de nuevo"]];
 function openDrawer() {
   $("#drawerBody").innerHTML = `<div class="who"><img src="finora-180.png" alt=""><div><b>${esc(S.name || "Finora")}</b><p class="mut">${fmt(S.accounts.reduce((n, a) => n + balance(a.id), 0))}</p></div></div>
-    ${MENU.map(([act, icon, t]) => `<button class="item" data-act="${act}">${svg(icon)}<span>${t}</span></button>`).join("")}`;
+    ${MENU.map(([act, icon, t]) => `<button class="item" data-act="${act}">${svg(icon)}<span>${t}</span></button>`).join("")}
+    ${window.Nube?.label() ? `<button class="item" data-act="logout">${svg("back")}<span>Cerrar sesión</span></button><p class="mut account">${esc(Nube.label().email)}<br>${esc(Nube.label().state)}</p>` : ""}`;
   document.body.classList.add("menu");
 }
 
@@ -701,7 +713,7 @@ function welcome() {
   page(0, "Finora", "App personal de cuentas. No es un banco ni está afiliada a ninguno, y nunca te pedirá claves.", `<img class="hero-logo" src="finora-512.png" alt="Finora">
     ${navigator.standalone === false ? '<p class="card">Antes de seguir, añádela a tu inicio: <b>Compartir → Añadir a pantalla de inicio</b> y ábrela desde el ícono.</p>' : ""}
     <button type="button" class="link" id="obRestore">Ya tengo una copia de seguridad</button>`, "Comenzar", () => show(1));
-  page(1, "Cuéntanos de ti", "Solo se guarda en tu iPhone.", `${lbl("Nombre")}<input id="obName" class="field" autocomplete="given-name">${lbl("Edad")}<input id="obAge" class="field" inputmode="numeric" maxlength="3">
+  page(1, "Cuéntanos de ti", window.Nube?.label() ? "Se guarda en tu cuenta." : "Solo se guarda en tu iPhone.", `${lbl("Nombre")}<input id="obName" class="field" autocomplete="given-name">${lbl("Edad")}<input id="obAge" class="field" inputmode="numeric" maxlength="3">
     ${lbl("Sexo")}<div class="chips three" data-chips="sex">${["Mujer", "Hombre", "Prefiero no decir"].map((x) => `<button type="button" data-v="${x}">${x}</button>`).join("")}</div>`, "Continuar",
     () => { o.name = val("obName"); o.age = val("obAge"); if (!o.name) return toast("Escribe tu nombre"); if (!(+o.age > 0 && +o.age < 120)) return toast("Escribe tu edad"); if (!o.sex) return toast("Elige una opción de sexo"); show(2); });
   page(2, "Tu moneda", "Con ella verás todos tus valores.", `<div class="list">${Object.entries(CURRENCIES).map(([k, v]) => `<button type="button" data-cur="${k}" class="${k === o.currency ? "on" : ""}"><b>${k}</b><span>${v[2]}</span></button>`).join("")}</div>`, "Continuar", () => { cashPage(); show(3); });
@@ -738,11 +750,15 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-tab],[data-seg],[data-act],[data-tx],[data-cat]");
   if (!el) return;
   const d = el.dataset;
-  if (d.tab) go(d.tab);
+  if (d.tab) {
+    // Tocar la pestaña en la que ya estás sube hasta el principio.
+    if (d.tab === ui.tab) $("#p-" + d.tab).scrollTo({ top: 0, behavior: "smooth" });
+    else go(d.tab);
+  }
   else if (d.seg) {
     ui[d.seg] = d.v;
     if (d.seg === "ktype") return catsSheet();
-    if (d.seg === "runit") { rep.offset = 0; return reportSheet(); }
+    if (d.seg === "runit") { rep.kind = d.v; rep.offset = 0; return reportSheet(); }
     if (d.seg === "unit") ui.offset = 0;
     ui.cat = null; render(true);
   }
@@ -773,6 +789,27 @@ addEventListener("resize", () => paint(PAGES.indexOf(ui.tab)));
 let x0 = null;
 $("#drawer").addEventListener("touchstart", (e) => (x0 = e.touches[0].clientX), { passive: true });
 $("#drawer").addEventListener("touchend", (e) => { if (x0 !== null && x0 - e.changedTouches[0].clientX > 60) closeDrawer(); x0 = null; }, { passive: true });
+// Deslizar hacia la derecha: en Inicio (o desde el borde izquierdo) abre el menú.
+let g0 = null;
+pager().addEventListener("touchstart", (e) => {
+  const t = e.touches[0], bars = e.target.closest(".bars, .cscroll");
+  g0 = e.touches.length === 1 && (pager().scrollLeft < 4 || t.clientX < 28) && !(bars && bars.scrollLeft > 0) ? [t.clientX, t.clientY] : null;
+}, { passive: true });
+pager().addEventListener("touchmove", (e) => {
+  if (!g0) return;
+  const dx = e.touches[0].clientX - g0[0], dy = Math.abs(e.touches[0].clientY - g0[1]);
+  if (dy > 40 || dx < -20) g0 = null;
+  else if (dx > 60 && dx > dy * 1.6) { g0 = null; openDrawer(); }
+}, { passive: true });
+// Deslizar entre Gasto, Ingreso y Transferir
+let s0 = null;
+$("#sheetBody").addEventListener("touchstart", (e) => (s0 = swipe && !e.target.closest("input") ? [e.touches[0].clientX, e.touches[0].clientY] : null), { passive: true });
+$("#sheetBody").addEventListener("touchend", (e) => {
+  if (!s0 || !swipe) return;
+  const dx = e.changedTouches[0].clientX - s0[0], dy = e.changedTouches[0].clientY - s0[1];
+  s0 = null;
+  if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) swipe.change(dx < 0 ? 1 : -1);
+}, { passive: true });
 // Arrastrar la hoja hacia abajo para cerrarla
 let y0 = null, dy = 0;
 const grab = $(".grab"), sh = $("#sheet");
@@ -785,7 +822,6 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) wake
 addEventListener("online", wake);
 
 runRecurring(); render(true); paint(0);
-if (!S.ready) welcome();
 save();
 navigator.storage?.persist?.();
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");

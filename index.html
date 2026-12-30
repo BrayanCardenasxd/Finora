@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Finora: app personal para anotar gastos. No es un banco ni pide claves.">
+<meta name="description" content="Finora: app personal para anotar gastos. No es un banco ni pide claves bancarias.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -17,6 +17,11 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100">
+  <g class="c1"><path d="M17 42 62 22q4-1.6 5.500 2.200L75 44z" fill="#4fd39c"/></g>
+  <g class="c2"><path d="M27 43 73 30q4-1 5 3l3 11z" fill="#2a9e73"/></g>
+  <g class="flap"><rect x="19" y="37" width="63" height="43" rx="11" fill="#f8f4ee"/><rect x="60" y="50" width="27" height="17" rx="8" fill="#073a2c"/><rect x="63.500" y="53" width="23" height="11" rx="4" fill="#f8f4ee"/><circle cx="70" cy="58.500" r="2.600" fill="#073a2c"/></g>
+</svg><p>FINORA</p></div>
 <header><button class="glass" id="menu" aria-label="Menú"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><h1 id="title"></h1><span></span></header>
 <div id="pager"><main class="page" id="p-home"></main><main class="page" id="p-charts"></main><main class="page" id="p-plan"></main></div>
 <nav id="dock"><div class="glass tabs"><span id="lens"></span>
@@ -37,5 +42,8 @@
 <script src="parser.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>
+<script src="config.js"></script>
+<script src="firebase.js"></script>
+<script src="nube.js"></script>
 </body>
 </html>
