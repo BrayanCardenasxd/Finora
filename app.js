@@ -169,10 +169,10 @@ function readPhoto(file) {
 
 function txRow(t) {
   if (t.debt) { const plus = t.type === "din", loan = t.cat === "mv_prestamo";
-    return `<button class="row" data-tx="${t.id}">${ico({ icon: "cash", color: loan ? "#0a7d8c" : "#a0522d" })}<div><p>${loan ? "Préstamos" : "Deudas"} · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${t.account === "none" ? "Sin cuenta" : `${t.pay ? "Abono · " : ""}${plus ? "Entra a" : "Sale de"} ${esc(acc(t.account).name)}`}</p></div><b>${plus ? "+" : "-"}${fmt(t.amount)}</b></button>`; }
+    return `<button class="row" data-tx="${t.id}">${ico({ icon: "cash", color: loan ? "#0a7d8c" : "#a0522d" })}<div><p>${loan ? "Préstamos" : "Deudas"} · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${t.account === "none" ? "Sin cuenta" : `${t.pay ? "Abono · " : ""}${plus ? "Entra a" : "Sale de"} ${esc(acc(t.account).name)}`}</p></div><b class="${plus ? "in" : "out"}">${plus ? "+" : "-"}${fmt(t.amount)}</b></button>`; }
   if (t.type === "save" || t.type === "unsave") {
     const out = t.type === "save";
-    return `<button class="row" data-tx="${t.id}">${ico({ icon: "piggy", color: "#3b4a7a" })}<div><p>Ahorro · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${out ? "Ahorro desde " : "Retiro hacia "}${esc(acc(t.account).name)}</p></div><b>${out ? "-" : "+"}${fmt(t.amount)}</b></button>`;
+    return `<button class="row" data-tx="${t.id}">${ico({ icon: "piggy", color: "#3b4a7a" })}<div><p>Ahorro · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${out ? "Ahorro desde " : "Retiro hacia "}${esc(acc(t.account).name)}</p></div><b class="${out ? "out" : "in"}">${out ? "-" : "+"}${fmt(t.amount)}</b></button>`;
   }
   if (t.type === "transfer") return `<button class="row" data-tx="${t.id}">${ico({ icon: "transfer", color: "#5a6a8a" })}<div><p>${esc(acc(t.account).name)} → ${esc(acc(t.to).name)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${esc(t.note || "Transferencia")}</p></div><b>${fmt(t.amount)}</b></button>`;
   const c = cat(t.cat), inc = t.type === "income";
@@ -211,7 +211,8 @@ const views = {
         return `<circle cx="115" cy="115" r="92" style="stroke:${esc(cat(id).color)};stroke-dasharray:${Math.max(len - 3, 1)} 999;stroke-dashoffset:${-o}" data-cat="${id}" class="${ui.cat === id ? "sel" : ui.cat ? "dim" : ""}"/>`;
       }).join("")}</svg><div>${fmt(ui.cat ? sum(list.filter((t) => kcat(t) === ui.cat), ui.type) : total)}</div></div>`;
     }
-    const shown = ui.cat ? list.filter((t) => kcat(t) === ui.cat) : all;
+    // Préstamos, deudas y ahorros muestran entradas y salidas juntas.
+    const shown = ui.cat ? (MV[ui.cat] ? all : list).filter((t) => kcat(t) === ui.cat) : all;
     const total$ = fmt(S.accounts.reduce((n, a) => n + balance(a.id), 0));
     return `<div class="hero"><span class="mut">${S.name ? "Hola, " + esc(S.name) + " · " : ""}Saldo total</span><b style="font-size:${Math.min(44, 620 / total$.length)}px">${total$}</b>
       <div class="pills"><span class="out">↓ ${fmt(sum(all, "expense"))}</span><span class="in">↑ ${fmt(sum(all, "income"))}</span></div></div>
@@ -845,6 +846,22 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 
 /* ---------- Deudas, préstamos, avisos y privacidad ---------- */
 function openGoals() { return S.goals.filter((g) => saved(g) < g.target); }
+// Si quedaron movimientos cuyo préstamo o deuda se perdió, se arma la tarjeta a partir de ellos.
+// Solo se guarda cuando la persona la toca, para no pisar lo que aún esté bajando de la nube.
+function allDebts() {
+  const lost = new Map();
+  S.tx.forEach((t) => { if (t.debt && !S.debts.some((d) => d.id === t.debt)) (lost.get(t.debt) || lost.set(t.debt, []).get(t.debt)).push(t); });
+  return [...S.debts, ...[...lost].map(([id, list]) => {
+    const start = list.filter((t) => !t.pay), first = start[0] || list[0], d = day(first.date);
+    d.setMonth(d.getMonth() + 1);
+    return { id, kind: first.cat === "mv_prestamo" ? "loan" : "debt", name: first.note || "Sin nombre", amount: (start.length ? start : list).reduce((n, t) => n + t.amount, 0), rate: 0, n: 1, months: 1, due: iso(d), account: first.account, photo: "" };
+  })];
+}
+function debtRec(id) {
+  let x = S.debts.find((d) => d.id === id);
+  if (!x && (x = allDebts().find((d) => d.id === id))) S.debts.push(x);
+  return x;
+}
 function debtInfo(x) {
   const total = Math.round(x.amount * (1 + (x.rate * x.months) / 100));
   const paid = S.tx.reduce((n, t) => n + (t.debt === x.id && t.pay ? t.amount : 0), 0);
@@ -860,7 +877,7 @@ function debtCard(x) {
   <div class="track"><i style="width:${p}%"></i></div></div>`;
 }
 function debtList(kind, home) {
-  const all = S.debts.filter((x) => x.kind === kind && debtInfo(x).left > 0);
+  const all = allDebts().filter((x) => x.kind === kind && debtInfo(x).left > 0);
   if (home && !all.length) return "";
   const act = kind === "loan" ? "newLoan" : "newDebt", title = kind === "loan" ? "Préstamos" : "Deudas";
   return `<h2>${title}<button data-act="${act}">Añadir</button></h2>${all.map(debtCard).join("") || `<div class="card center"><button class="addbig" data-act="${act}" aria-label="Añadir en ${title}">${svg("plus")}</button></div>`}`;
@@ -943,7 +960,7 @@ Object.assign(actions, {
   newLoan: () => debtForm("loan"),
   newDebt: () => debtForm("debt"),
   debtView(id) {
-    const x = S.debts.find((d) => d.id === id), loan = x.kind === "loan";
+    const x = debtRec(id), loan = x.kind === "loan";
     let photo = x.photo || "";
     const start = S.tx.filter((t) => t.debt === id && !t.pay), was = start[0]?.account || "none";
     form(loan ? "Préstamo" : "Deuda", `${lbl("Nombre")}<input id="n" class="field" value="${esc(x.name)}">${photoField(photo)}
@@ -958,7 +975,7 @@ Object.assign(actions, {
     bindPhoto((p) => (photo = p));
   },
   debtMove(id) {
-    const x = S.debts.find((d) => d.id === id), i = debtInfo(x), loan = x.kind === "loan";
+    const x = debtRec(id), i = debtInfo(x), loan = x.kind === "loan";
     let type = i.left ? "pay" : "more", from = "";
     const q = () => type === "pay" ? (loan ? "¿A dónde entra la plata?" : "¿De dónde sale la plata?") : (loan ? "¿De dónde sale? (opcional)" : "¿A dónde entra? (opcional)");
     sheet(`<h3>${esc(x.name)}</h3><p class="mut center">Abonado ${fmt(i.paid)} de ${fmt(i.total)}</p>
@@ -974,9 +991,21 @@ Object.assign(actions, {
       debtTxAdd(x, amount, from || "none", pay); save(); close(); render(true); toast("Guardado ✓");
     };
   },
-  debtTx(id) { actions.debtView(S.tx.find((t) => t.id === id).debt); },
+  debtTx(id) {
+    const t = S.tx.find((x) => x.id === id), loan = t.cat === "mv_prestamo", word = loan ? "préstamo" : "deuda";
+    // El movimiento que dio origen: borrarlo borra todo el registro.
+    const whole = !t.pay && !S.tx.some((x) => x.id !== id && x.debt === t.debt && !x.pay);
+    sheet(`<h3>${esc(t.note)}</h3><div class="card">${txRow(t).replace(`data-tx="${t.id}"`, "disabled")}</div><button class="btn" id="open">Ver ${word}</button><button class="btn del" id="rm">Eliminar movimiento</button>`);
+    $("#open").onclick = () => actions.debtView(t.debt);
+    $("#rm").onclick = () => {
+      if (!confirm(whole ? `Es el movimiento inicial: se borrará ${loan ? "todo el préstamo" : "toda la deuda"} con sus abonos. ¿Continuar?` : "¿Eliminar este movimiento?")) return;
+      if (whole) { S.debts = S.debts.filter((d) => d.id !== t.debt); S.tx = S.tx.filter((x) => x.debt !== t.debt); }
+      else { if (!t.pay) debtRec(t.debt).amount -= t.amount; S.tx = S.tx.filter((x) => x.id !== id); }
+      save(); close(); render(true); toast("Eliminado ✓");
+    };
+  },
   completed() {
-    const goals = S.goals.filter((g) => saved(g) >= g.target), done = S.debts.filter((x) => !debtInfo(x).left);
+    const goals = S.goals.filter((g) => saved(g) >= g.target), done = allDebts().filter((x) => !debtInfo(x).left);
     const part = (t, html) => `<h2>${t}</h2>${html || `<div class="card"><div class="empty">Ninguno aún</div></div>`}`;
     sheet(`${topbar("Metas completas")}${part("Ahorros", goals.map(goalCard).join(""))}${part("Préstamos", done.filter((x) => x.kind === "loan").map(debtCard).join(""))}${part("Deudas", done.filter((x) => x.kind === "debt").map(debtCard).join(""))}`, true);
     $("#back").onclick = close;
