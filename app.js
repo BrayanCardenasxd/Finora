@@ -185,6 +185,7 @@ function txList(list) {
   return Object.entries(days).map(([d, l]) => `<div class="day"><span>${d === today() ? "Hoy" : nice(day(d), { weekday: "short", day: "numeric", month: "short" })}</span><span>${fmt(sum(l, "income") - sum(l, "expense"))}</span></div><div class="card">${l.map(txRow).join("")}</div>`).join("");
 }
 
+const addBig = (act, title) => `<button class="addbig" data-act="${act}" aria-label="Añadir en ${title}">${svg("plus")}</button>`;
 const views = {
   home() {
     const r = range(ui.unit, ui.offset), all = inRange(r), list = all.filter((t) => flow(t) === ui.type);
@@ -222,7 +223,7 @@ const views = {
       ${seg("unit", [["day", "Día"], ["week", "Semana"], ["month", "Mes"], ["year", "Año"], ["custom", "Período"]], ui.unit)}
       ${ui.unit === "custom" ? `<div style="display:flex;gap:8px"><input type="date" class="field" data-date="from" value="${ui.from}"><input type="date" class="field" data-date="to" value="${ui.to}"></div>`
         : `<div class="period"><button data-act="prev">‹</button><span>${r.label}</span><button data-act="next" ${ui.offset >= 0 ? 'style="opacity:.2"' : ""}>›</button></div>`}
-      ${graph}${totals.length ? `<button class="mut" data-act="view" style="display:block;margin:10px auto 0">Ver como ${ui.view === "bars" ? "dona" : "barras"}</button>` : ""}</div>
+      ${graph}${totals.length ? `<button class="viewbtn" data-act="view">Ver como ${ui.view === "bars" ? "dona" : "barras"}</button>` : ""}</div>
       <h2>${ui.cat ? `<span>${esc(cat(ui.cat).name)}: ${fmt(sum(shown, ui.type))}</span>` : "Movimientos"}${ui.cat ? '<button data-act="clear">Ver todo</button>' : '<button data-act="search">Buscar</button>'}</h2>
       ${txList(shown)}`;
   },
@@ -268,8 +269,8 @@ const views = {
     }).join("");
     const goals = openGoals().map(goalCard).join("");
     const rec = [...S.recurring].sort((a, b) => a.next.localeCompare(b.next)).map((x) => `<button class="row" data-act="recurring" data-id="${x.id}">${ico(cat(x.cat))}<div><p>${esc(x.note || cat(x.cat).name)}</p><p class="mut">${x.every === "week" ? "Semanal" : "Mensual"} · próximo ${nice(day(x.next), { day: "numeric", month: "short", year: "numeric" })}</p></div><b class="${x.type === "income" ? "in" : ""}">${fmt(x.amount)}</b></button>`).join("");
-    const box = (title, act, body, empty) => `<h2>${title}<button data-act="${act}">Añadir</button></h2><div class="card">${body || `<div class="empty">${empty}</div>`}</div>`;
-    return `${box("Presupuestos del mes", "budget", budgets, "Ponle un tope a cada categoría")}<h2>Ahorros<button data-act="goal">Añadir</button></h2>${goals || `<div class="card"><div class="empty">Crea tu primera meta</div></div>`}${debtList("loan")}${debtList("debt")}${box("Pagos habituales", "recurring", rec, "Spotify, plan celular, pensión…<br>se anotan solos en su fecha")}`;
+    const box = (title, act, body, empty) => `<h2>${title}<button data-act="${act}">Añadir</button></h2>${body ? `<div class="card">${body}</div>` : `<div class="card center">${act === "budget" ? addBig(act, title) : ""}<div class="empty">${empty}</div></div>`}`;
+    return `${box("Presupuestos del mes", "budget", budgets, "Ponle un tope a cada categoría")}<h2>Ahorros<button data-act="goal">Añadir</button></h2>${goals || `<div class="card center">${addBig("goal", "Ahorros")}</div>`}${debtList("loan")}${debtList("debt")}${box("Pagos habituales", "recurring", rec, "Spotify, plan celular, pensión…<br>se anotan solos en su fecha")}`;
   },
 };
 
@@ -862,8 +863,32 @@ function debtRec(id) {
   if (!x && (x = allDebts().find((d) => d.id === id))) S.debts.push(x);
   return x;
 }
+// mode: "flat" = % sobre el valor (una vez), "ea" = efectiva anual, "month" = mensual simple (deudas de versiones anteriores).
+function debtTotal(amount, rate, mode = "month", n = 1, months = 1) {
+  if (!rate) return Math.round(amount);
+  if (mode === "flat") return Math.round(amount * (1 + rate / 100));
+  if (mode === "ea") {
+    // Cuota fija sobre saldo, con la tasa EA convertida al período de cada cuota.
+    const i = Math.pow(1 + rate / 100, months / n / 12) - 1;
+    return Math.round(((amount * i) / (1 - Math.pow(1 + i, -n))) * n);
+  }
+  return Math.round(amount * (1 + (rate * months) / 100));
+}
+const rateNum = () => Math.max(0, parseFloat(val("r").replace(",", ".")) || 0);
+const rateFields = (mode, rate, n, months) => `${lbl("Tipo de interés")}<select id="im" class="field">${[["flat", "% sobre el valor (una sola vez)"], ["ea", "% EA (efectivo anual)"], ["month", "% mensual"]].map(([v, t]) => `<option value="${v}" ${v === mode ? "selected" : ""}>${t}</option>`).join("")}</select>
+  ${lbl("Porcentaje de interés")}<input id="r" class="field" inputmode="decimal" value="${String(rate).replace(".", ",")}">${lbl("Número de cuotas")}<input id="c" class="field" inputmode="numeric" value="${n}">${lbl("Plazo en meses")}<input id="m" class="field" inputmode="numeric" value="${months}">
+  <div class="card center" id="calc" aria-live="polite"></div>`;
+const rateValues = () => ({ mode: val("im"), rate: rateNum(), n: Math.max(1, parseInt(val("c")) || 1), months: Math.max(1, parseInt(val("m")) || 1) });
+function bindCalc(loan, amount) {
+  const paint = () => {
+    const a = amount(), r = rateValues(), total = debtTotal(a, r.rate, r.mode, r.n, r.months);
+    $("#calc").innerHTML = a > 0 ? `<p class="mut">${loan ? "Te devolverán" : "Vas a pagar"}</p><p style="font-size:26px;font-weight:800">${fmt(total)}</p><p class="mut">Interés ${fmt(total - a)} · ${r.n} ${r.n > 1 ? "cuotas" : "cuota"} de ${fmt(Math.ceil(total / r.n))}</p>` : `<p class="mut">Escribe el valor para ver el total</p>`;
+  };
+  ["v", "r", "c", "m", "im"].forEach((id) => $("#" + id) && ["input", "change"].forEach((e) => $("#" + id).addEventListener(e, paint)));
+  paint();
+}
 function debtInfo(x) {
-  const total = Math.round(x.amount * (1 + (x.rate * x.months) / 100));
+  const total = debtTotal(x.amount, x.rate, x.mode, x.n, x.months);
   const paid = S.tx.reduce((n, t) => n + (t.debt === x.id && t.pay ? t.amount : 0), 0);
   const fee = Math.ceil(total / x.n), d = day(x.due);
   d.setMonth(d.getMonth() + Math.round((Math.floor(paid / fee) * x.months) / x.n));
@@ -889,10 +914,10 @@ function debtForm(kind) {
   const loan = kind === "loan";
   form(loan ? "Nuevo préstamo" : "Nueva deuda", `${lbl(loan ? "¿A quién le prestaste?" : "¿Quién te prestó?")}<input id="n" class="field">${lbl("Valor")}${moneyInput("v", 0)}${photoField("")}
     ${lbl(loan ? "¿De dónde salió la plata? (opcional)" : "¿A dónde entró la plata? (opcional)")}${accountPicker()}<p class="mut">Si no eliges cuenta, tus saldos no cambian.</p>
-    ${lbl("Interés % mensual")}<input id="r" class="field" inputmode="decimal" value="0">${lbl("Número de cuotas")}<input id="c" class="field" inputmode="numeric" value="1">${lbl("Plazo en meses")}<input id="m" class="field" inputmode="numeric" value="1">${lbl("Fecha de la primera cuota (opcional)")}<input id="d" type="date" class="field">`,
+    ${rateFields(loan ? "flat" : "ea", 0, 1, 1)}${lbl("Fecha de la primera cuota (opcional)")}<input id="d" type="date" class="field">`,
     () => {
       const n = new Date(), due = val("d") || iso(new Date(n.getFullYear(), n.getMonth() + 1, n.getDate()));
-      const x = { id: uid(), kind, name: val("n"), amount: num("v"), rate: parseFloat(val("r").replace(",", ".")) || 0, n: parseInt(val("c")) || 1, months: parseInt(val("m")) || 1, due, account: from, photo };
+      const x = { id: uid(), kind, name: val("n"), amount: num("v"), ...rateValues(), due, account: from, photo };
       if (!x.name || x.amount <= 0) return toast("Escribe el nombre y el valor"), false;
       if (loan && from !== "none" && x.amount > balance(from)) return toast("No hay saldo suficiente"), false;
       S.debts.push(x); debtTxAdd(x, x.amount, from, false);
@@ -903,6 +928,7 @@ function debtForm(kind) {
     $$("#sheetBody [data-v]").forEach((y) => y.classList.toggle("on", y.dataset.v === from));
   }));
   bindPhoto((p) => (photo = p));
+  bindCalc(loan, () => num("v"));
 }
 function debtTxAdd(x, amount, account, pay) {
   const loan = x.kind === "loan";
@@ -965,14 +991,16 @@ Object.assign(actions, {
     const start = S.tx.filter((t) => t.debt === id && !t.pay), was = start[0]?.account || "none";
     form(loan ? "Préstamo" : "Deuda", `${lbl("Nombre")}<input id="n" class="field" value="${esc(x.name)}">${photoField(photo)}
       ${lbl(loan ? "Cuenta de donde salió" : "Cuenta a donde entró")}<select id="a" class="field"><option value="none">Ninguna (no mover saldos)</option>${options(S.accounts, was)}</select>
+      ${rateFields(x.mode || (x.rate ? "month" : loan ? "flat" : "ea"), x.rate, x.n, x.months)}
       ${lbl("Historial")}<div class="card">${S.tx.filter((t) => t.debt === id).reverse().map((t) => `<p class="mut">${t.date} · ${t.pay ? "Abono" : "Préstamo"} · ${fmt(t.amount)}</p>`).join("")}</div>`,
       () => {
         if (!val("n")) return toast("Escribe el nombre"), false;
-        x.name = val("n"); x.photo = photo;
+        x.name = val("n"); x.photo = photo; Object.assign(x, rateValues());
         S.tx.forEach((t) => { if (t.debt !== id) return; t.note = x.name; if (!t.pay && val("a") !== was) t.account = val("a"); });
       },
       () => { S.debts = S.debts.filter((d) => d.id !== id); S.tx = S.tx.filter((t) => t.debt !== id); });
     bindPhoto((p) => (photo = p));
+    bindCalc(loan, () => x.amount);
   },
   debtMove(id) {
     const x = debtRec(id), i = debtInfo(x), loan = x.kind === "loan";
