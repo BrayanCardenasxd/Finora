@@ -12,6 +12,7 @@ const daysBetween = (a, b) => Math.round((day(b) - day(a)) / 864e5);
 const longDate = (s) => nice(day(s), { day: "numeric", month: "short", year: "numeric" });
 const amt = (t) => Number(t.amount) || 0;
 const total = (list, type) => list.reduce((n, t) => n + (t.type === type ? amt(t) : 0), 0);
+const flowTotal = (list, type) => list.reduce((n, t) => n + (flow(t) === type ? amt(t) : 0), 0);
 const pc = (v) => (v === null ? NA : `${v.toLocaleString("es-CO", { maximumFractionDigits: 1 })}%`);
 const ratio = (a, b) => (b ? (a / b) * 100 : null);
 const variation = (now, before) => (before ? ((now - before) / Math.abs(before)) * 100 : null);
@@ -36,7 +37,7 @@ function periodBounds(kind, offset, todayStr) {
 const balanceAt = (a, date) => S.tx.reduce((n, t) => {
   if (t.date > date) return n;
   if (t.type === "transfer") return n + (t.to === a.id ? amt(t) : 0) - (t.account === a.id ? amt(t) : 0);
-  return t.account !== a.id ? n : n + (t.type === "income" || t.type === "unsave" ? amt(t) : -amt(t));
+  return t.account !== a.id ? n : n + (["income", "unsave", "din"].includes(t.type) ? amt(t) : -amt(t));
 }, Number(a.initial) || 0);
 
 function makeBuckets(from, to) {
@@ -69,12 +70,12 @@ function buildReport(todayStr = today()) {
   if (partial) { const x = iso(addDays(day(P.prevFrom), daysBetween(P.from, cut))); if (x < prevTo) prevTo = x; }
   const prev = S.tx.filter((t) => t.date >= P.prevFrom && t.date <= prevTo);
   const firstDate = S.tx.reduce((m, t) => (!m || t.date < m ? t.date : m), "");
-  const flows = (l) => { const i = total(l, "income"), e = total(l, "expense"); return { i, e, n: i - e }; };
+  const flows = (l) => { const i = flowTotal(l, "income"), e = flowTotal(l, "expense"); return { i, e, n: i - e }; };
   const now = flows(list), before = flows(prev);
-  const hasPrev = prev.some((t) => t.type === "income" || t.type === "expense");
+  const hasPrev = prev.some((t) => flow(t) === "income" || flow(t) === "expense");
 
   const groups = (type) => {
-    const sumBy = (l) => l.filter((t) => t.type === type).reduce((o, t) => { const k = t.cat || ""; (o[k] ||= { v: 0, n: 0, rec: 0 }); o[k].v += amt(t); o[k].n++; if (t.source === "Habitual") o[k].rec += amt(t); return o; }, {});
+    const sumBy = (l) => l.filter((t) => flow(t) === type).reduce((o, t) => { const k = kcat(t) || ""; (o[k] ||= { v: 0, n: 0, rec: 0 }); o[k].v += amt(t); o[k].n++; if (t.source === "Habitual") o[k].rec += amt(t); return o; }, {});
     const a = sumBy(list), b = sumBy(prev), all = Object.values(a).reduce((n, x) => n + x.v, 0);
     const rows = Object.entries(a).sort((x, y) => y[1].v - x[1].v).map(([id, x]) => ({ id, name: cat(id).name, v: x.v, n: x.n, share: ratio(x.v, all), prev: b[id]?.v || 0 }));
     const gone = Object.entries(b).filter(([id]) => !a[id]).map(([id, x]) => ({ id, name: cat(id).name, v: 0, prev: x.v }));
@@ -516,7 +517,7 @@ function reportPdf(R) {
     table([["Meta", 135, "left"], ["Aportes", 85, "right"], ["Retiros", 85, "right"], ["Acumulado", 90, "right"], ["Estado", 104, "right"]],
       R.goals.map((g) => [g.name, fmt(g.in), fmt(g.out), fmt(g.have), g.target && g.have >= g.target ? "Cumplida" : "Activa"]));
   } else para("No hay metas de ahorro registradas.", { color: GREY });
-  para("Los aportes y retiros mueven dinero entre tus cuentas y tus metas: no cuentan como egresos ni como ingresos.", { size: 8.5, color: GREY });
+  para("Los aportes a metas cuentan como egresos y los retiros como ingresos.", { size: 8.5, color: GREY });
 
   /* 06 */
   section("06", "Presupuestos");
@@ -555,11 +556,11 @@ function reportPdf(R) {
   /* 10 */
   section("10", "Anexo estadístico");
   sub(`Movimientos del período (${R.count})`);
-  const kindName = { income: "Ingreso", expense: "Egreso", transfer: "Transferencia", save: "Ahorro", unsave: "Retiro ahorro" };
+  const kindName = { income: "Ingreso", expense: "Egreso", transfer: "Transferencia", save: "Ahorro", unsave: "Retiro ahorro", din: "Ingreso", dout: "Egreso" };
   if (R.count) table([["Fecha", 62, "left"], ["Descripción", 122, "left"], ["Categoría", 90, "left"], ["Cuenta", 80, "left"], ["Tipo", 66, "left"], ["Valor", 79, "right"]],
     R.moves.map((t) => [`${t.date.slice(8)}/${t.date.slice(5, 7)}/${t.date.slice(2, 4)}`, t.note || (t.type === "transfer" ? `A ${acc(t.to).name}` : t.cat ? cat(t.cat).name : "-"),
-      t.type === "expense" || t.type === "income" ? cat(t.cat).name : "-", acc(t.account).name, kindName[t.type] || t.type, fmt(amt(t))]),
-    { colors: R.moves.map((t) => ({ 5: t.type === "income" ? EM : INK })) });
+      kcat(t) ? cat(kcat(t)).name : "-", acc(t.account).name, kindName[t.type] || t.type, fmt(amt(t))]),
+    { colors: R.moves.map((t) => ({ 5: flow(t) === "income" ? EM : INK })) });
   else para("No hay movimientos en el período.", { color: GREY });
   if (anyFlow) {
     sub("Resumen por categorías");

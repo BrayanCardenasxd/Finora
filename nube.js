@@ -14,13 +14,14 @@
     const f = {}, put = (k, v) => (f[k] = JSON.stringify(v));
     s.tx.forEach((t) => put(`m-${t.date.slice(0, 7)}/t_${t.id}`, t));
     for (const [list, p] of [[s.accounts, "a"], [s.cats, "c"], [s.recurring, "r"]]) list.forEach((x, i) => put(`cfg/${p}_${x.id}`, { ...x, _o: i }));
+    (s.debts || []).forEach((x, i) => put(`cfg/d_${x.id}`, { ...x, _o: i }));
     s.goals.forEach(({ photo, ...g }, i) => { put(`cfg/g_${g.id}`, { ...g, _o: i }); if (photo) put(`foto-${g.id}/p`, photo); });
     Object.entries(s.budgets).forEach(([id, v]) => put(`cfg/b_${id}`, v));
-    for (const k of ["name", "profile", "currency", "ready", "key"]) put(`cfg/${k}`, s[k]);
+    for (const k of ["name", "profile", "currency", "ready", "key", "limit"]) put(`cfg/${k}`, s[k]);
     return f;
   }
   function unflatten(f) {
-    const d = { tx: [], accounts: [], cats: [], goals: [], recurring: [], budgets: {} }, txs = new Map(), photos = {};
+    const d = { tx: [], accounts: [], cats: [], goals: [], debts: [], recurring: [], budgets: {} }, txs = new Map(), photos = {};
     for (const [key, json] of Object.entries(f)) {
       const [docId, field] = [key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1)];
       const v = JSON.parse(json), p = field.slice(0, 2);
@@ -28,13 +29,14 @@
       else if (docId.startsWith("foto-")) photos[docId.slice(5)] = v;
       else if (p === "a_") d.accounts.push(v);
       else if (p === "c_") d.cats.push(v);
+      else if (p === "d_") d.debts.push(v);
       else if (p === "g_") d.goals.push(v);
       else if (p === "r_") d.recurring.push(v);
       else if (p === "b_") d.budgets[field.slice(2)] = v;
       else d[field] = v;
     }
     d.tx = [...txs.values()].sort((a, b) => a.at - b.at);
-    for (const list of [d.accounts, d.cats, d.goals, d.recurring]) { list.sort((a, b) => a._o - b._o); list.forEach((x) => delete x._o); }
+    for (const list of [d.accounts, d.cats, d.goals, d.recurring, d.debts]) { list.sort((a, b) => a._o - b._o); list.forEach((x) => delete x._o); }
     d.goals.forEach((g) => (g.photo = photos[g.id] || ""));
     if (!d.accounts.length) d.accounts = [{ ...CASH }];
     return d;
@@ -78,6 +80,9 @@
       const v = hash(local[k]) !== base[k] ? local[k] : remote[k];
       if (v !== undefined) out[k] = v;
     }
+    const clash = Object.keys(remote).filter((k) => base[k] && hash(local[k]) !== base[k] && hash(remote[k]) !== base[k] && local[k] !== remote[k]).length;
+    if (clash) localStorage.setItem("finora-conflictos", JSON.stringify({ at: Date.now(), n: clash }));
+    localStorage.setItem("finora-sync", Date.now());
     base = hashes(remote); sent = {}; writeBase();
     const same = Object.keys(out).length === Object.keys(local).length && Object.entries(out).every(([k, v]) => local[k] === v);
     if (!same) {
@@ -87,7 +92,7 @@
     }
     state = "Todo guardado en la nube ✓";
     push();
-    if (runRecurring()) render();
+    runRecurring(); render(); checkAlerts();
   }
   function retry() { setTimeout(() => { if (document.body.classList.contains("open")) return retry(); const d = waiting; waiting = null; if (d && user) merge(d); }, 600); }
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { toast("No se pudo guardar en este navegador"); } };
@@ -156,6 +161,7 @@
       ${mode === "register" ? `<input id="gp2" class="field" type="password" autocomplete="new-password" placeholder="Repite la contraseña">` : ""}
       <button class="btn" id="gok">${{ login: "Entrar", register: "Registrarme", reset: "Enviarme el correo" }[mode]}</button></form>
       ${mode === "reset" ? "" : `<button type="button" class="btn google" id="gg">Continuar con Google</button>${navigator.standalone ? `<p class="mut small">Si Google no responde aquí, toca «Olvidé mi contraseña» con tu correo de Gmail y entra con esa contraseña.</p>` : ""}`}
+      <button type="button" class="link" id="guest">Ingresar como invitado</button>
       ${mode === "login" ? `<button type="button" class="link" data-go="register">Crear una cuenta</button><button type="button" class="link" data-go="reset">Olvidé mi contraseña</button>` : `<button type="button" class="link" data-go="login">Ya tengo cuenta</button>`}
       ${S.ready ? `<button type="button" class="link" id="gcopy">Guardar copia de este teléfono</button>` : ""}
       <p class="mut small">Finora no es un banco. Nunca escribas aquí la clave de tu banco.</p>`);
@@ -166,6 +172,7 @@
       if (/popup-closed-by-user|cancelled-popup-request/.test(err.code)) return;
       toast(ERRORS[err.code] || "No se pudo con Google (" + (err.code || "error") + ")");
     });
+    $("#guest").onclick = () => { localStorage.setItem("finora-invitado", "1"); $("#gate").remove(); render(true); if (!S.ready) welcome(); };
     $("#gf").onsubmit = async (e) => {
       e.preventDefault();
       const mail = val("ge"), pass = $("#gp")?.value || "";
@@ -193,12 +200,12 @@
     if (!confirm(pending ? "Puede haber cambios sin subir que se perderían. ¿Cerrar sesión de todos modos?" : "¿Cerrar sesión? Tus datos quedan guardados en tu cuenta.")) return;
     leaving = true; stop?.(); linked = false;
     await fb.logout();
-    [KEY, BASE, OWNER, BACKUP].forEach((k) => localStorage.removeItem(k));
+    [KEY, BASE, OWNER, BACKUP, "finora-copias", "finora-sync", "finora-conflictos"].forEach((k) => localStorage.removeItem(k));
     location.reload();
   }
 
   /* ---------- Arranque ---------- */
-  window.Nube = { logout, label: () => (user ? { email: user.email, state: navigator.onLine ? state : "Sin internet: se subirá después" } : null) };
+  window.Nube = { logout, pending: () => (linked ? Object.keys(changes()).length : 0), label: () => (user ? { email: user.email, state: navigator.onLine ? state : "Sin internet: se subirá después" } : null) };
   if (!config?.apiKey || !window.FB) {
     if (!S.ready) welcome();
     toast("Falta configurar config.js para usar cuentas");
@@ -206,10 +213,11 @@
   }
   window.onSaved = () => { clearTimeout(timer); timer = setTimeout(push, 400); };
   try { fb = window.FB(config); } catch { if (!S.ready) welcome(); return toast("Revisa los datos de config.js"); }
-  if (!owner()) gate(`<p class="mut">Conectando…</p>`);
+  if (!owner() && !localStorage.getItem("finora-invitado")) gate(`<p class="mut">Conectando…</p>`);
   fb.onUser((u) => {
     if (leaving) return;
     user = u;
+    if (!u && localStorage.getItem("finora-invitado")) { $("#gate")?.remove(); if (!S.ready) welcome(); return; }
     if (!u) { stop?.(); linked = false; $("#onb").hidden = true; return form(S.ready ? "register" : "login"); }
     if (owner() === u.uid) enter(); else link();
   });
