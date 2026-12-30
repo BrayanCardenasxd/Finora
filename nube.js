@@ -144,7 +144,9 @@
     "auth/invalid-email": "Ese correo no es válido",
     "auth/too-many-requests": "Demasiados intentos. Espera unos minutos.",
     "auth/network-request-failed": "No hay conexión a internet",
-    "auth/operation-not-allowed": "Activa «Correo/contraseña» en Firebase",
+    "auth/operation-not-allowed": "Activa ese método de acceso en Firebase",
+    "auth/unauthorized-domain": "Agrega tu dominio en Firebase → Dominios autorizados",
+    "auth/popup-blocked": "El navegador bloqueó la ventana de Google. Toca otra vez.",
   };
   function form(mode, email = "") {
     const title = { login: "Inicia sesión", register: "Crea tu cuenta", reset: "Recupera tu contraseña" }[mode];
@@ -153,11 +155,17 @@
       ${mode === "reset" ? "" : `<input id="gp" class="field" type="password" autocomplete="${mode === "login" ? "current-password" : "new-password"}" placeholder="${mode === "login" ? "Contraseña de Finora" : "Contraseña nueva para Finora"}">`}
       ${mode === "register" ? `<input id="gp2" class="field" type="password" autocomplete="new-password" placeholder="Repite la contraseña">` : ""}
       <button class="btn" id="gok">${{ login: "Entrar", register: "Registrarme", reset: "Enviarme el correo" }[mode]}</button></form>
+      ${mode === "reset" ? "" : `<button type="button" class="btn google" id="gg">Continuar con Google</button>${navigator.standalone ? `<p class="mut small">Si Google no responde aquí, toca «Olvidé mi contraseña» con tu correo de Gmail y entra con esa contraseña.</p>` : ""}`}
       ${mode === "login" ? `<button type="button" class="link" data-go="register">Crear una cuenta</button><button type="button" class="link" data-go="reset">Olvidé mi contraseña</button>` : `<button type="button" class="link" data-go="login">Ya tengo cuenta</button>`}
       ${S.ready ? `<button type="button" class="link" id="gcopy">Guardar copia de este teléfono</button>` : ""}
       <p class="mut small">Finora no es un banco. Nunca escribas aquí la clave de tu banco.</p>`);
     $$("#gate [data-go]").forEach((b) => (b.onclick = () => form(b.dataset.go, val("ge"))));
     if ($("#gcopy")) $("#gcopy").onclick = () => actions.export();
+    // Sin desactivar el botón: en iPhone, si se cierra la ventana, puede que nunca haya respuesta.
+    if ($("#gg")) $("#gg").onclick = () => fb.google().catch((err) => {
+      if (/popup-closed-by-user|cancelled-popup-request/.test(err.code)) return;
+      toast(ERRORS[err.code] || "No se pudo con Google (" + (err.code || "error") + ")");
+    });
     $("#gf").onsubmit = async (e) => {
       e.preventDefault();
       const mail = val("ge"), pass = $("#gp")?.value || "";
