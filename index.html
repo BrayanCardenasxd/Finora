@@ -3,143 +3,51 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com; frame-src https://*.firebaseapp.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'none'">
-
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Finora: app personal para anotar gastos. No es un banco ni pide claves bancarias.">
-
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 
-<!-- Configuración PWA Android -->
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#08120f">
-
-<!-- Configuración PWA iPhone -->
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Finora">
+<meta name="theme-color" content="#08120f">
 
 <title>Finora</title>
-
-<!-- Manifest e icono -->
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="finora-180.png">
-
-<!-- Estilos -->
 <link rel="stylesheet" href="app.css">
 </head>
-
 <body>
-
-<div id="splash" aria-hidden="true">
-<svg viewBox="0 0 100 100">
-  <g class="c1">
-    <path d="M17 42 62 22q4-1.6 5.500 2.200L75 44z" fill="#4fd39c"/>
-  </g>
-  <g class="c2">
-    <path d="M27 43 73 30q4-1 5 3l3 11z" fill="#2a9e73"/>
-  </g>
-  <g class="flap">
-    <rect x="19" y="37" width="63" height="43" rx="11" fill="#f8f4ee"/>
-    <rect x="60" y="50" width="27" height="17" rx="8" fill="#073a2c"/>
-    <rect x="63.500" y="53" width="23" height="11" rx="4" fill="#f8f4ee"/>
-    <circle cx="70" cy="58.500" r="2.600" fill="#073a2c"/>
-  </g>
-</svg>
-<p>FINORA</p>
-</div>
-
-<header>
-<button class="glass" id="menu" aria-label="Menú">
-<svg viewBox="0 0 24 24">
-<path d="M4 7h16M4 12h16M4 17h10"/>
-</svg>
-</button>
-<h1 id="title"></h1>
-<span></span>
-</header>
-
-<div id="pager">
-<main class="page" id="p-home"></main>
-<main class="page" id="p-charts"></main>
-<main class="page" id="p-plan"></main>
-</div>
-
-<nav id="dock">
-<div class="glass tabs">
-<span id="lens"></span>
-
-<button data-tab="home">
-<svg viewBox="0 0 24 24">
-<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>
-</svg>
-Inicio
-</button>
-
-<button data-tab="charts">
-<svg viewBox="0 0 24 24">
-<path d="M5 21V11M12 21V4M19 21v-7"/>
-</svg>
-Gráficos
-</button>
-
-<button id="add" aria-label="Agregar">
-<i>
-<svg viewBox="0 0 24 24">
-<path d="M12 5v14M5 12h14"/>
-</svg>
-</i>
-</button>
-
-<button data-tab="plan">
-<svg viewBox="0 0 24 24">
-<circle cx="12" cy="12" r="9"/>
-<circle cx="12" cy="12" r="4"/>
-</svg>
-Planear
-</button>
-
-<button id="mic">
-<svg viewBox="0 0 24 24">
-<rect x="9" y="3" width="6" height="12" rx="3"/>
-<path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>
-</svg>
-Voz
-</button>
-
-</div>
-</nav>
-
+<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100">
+  <g class="c1"><path d="M17 42 62 22q4-1.6 5.500 2.200L75 44z" fill="#4fd39c"/></g>
+  <g class="c2"><path d="M27 43 73 30q4-1 5 3l3 11z" fill="#2a9e73"/></g>
+  <g class="flap"><rect x="19" y="37" width="63" height="43" rx="11" fill="#f8f4ee"/><rect x="60" y="50" width="27" height="17" rx="8" fill="#073a2c"/><rect x="63.500" y="53" width="23" height="11" rx="4" fill="#f8f4ee"/><circle cx="70" cy="58.500" r="2.600" fill="#073a2c"/></g>
+</svg><p>FINORA</p></div>
+<header><button class="glass" id="menu" aria-label="Menú"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><h1 id="title"></h1><span></span></header>
+<div id="pager"><main class="page" id="p-home"></main><main class="page" id="p-charts"></main><main class="page" id="p-plan"></main></div>
+<nav id="dock"><div class="glass tabs"><span id="lens"></span>
+  <button data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+  <button data-tab="charts"><svg viewBox="0 0 24 24"><path d="M5 21V11M12 21V4M19 21v-7"/></svg>Gráficos</button>
+  <button id="add" aria-label="Agregar"><i><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></i></button>
+  <button data-tab="plan"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Planear</button>
+  <button id="mic"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Voz</button>
+</div></nav>
 <div id="veil"></div>
-
-<aside id="drawer">
-<div id="drawerBody"></div>
-</aside>
-
+<aside id="drawer"><div id="drawerBody"></div></aside>
 <input type="file" id="file" accept=".json,application/json" hidden>
-
 <div id="onb" hidden></div>
 <div id="scrim"></div>
-
-<section id="sheet" class="glass">
-<div class="grab"></div>
-<div id="sheetBody"></div>
-</section>
-
+<section id="sheet" class="glass"><div class="grab"></div><div id="sheetBody"></div></section>
 <div id="toast" class="glass"></div>
-
-<!-- Scripts de Finora -->
 <script src="icons.js"></script>
 <script src="parser.js"></script>
 <script src="report.js"></script>
 <script src="app.js"></script>
-
-<!-- Configuración y sincronización Firebase -->
 <script src="config.js"></script>
 <script src="firebase.js"></script>
 <script src="nube.js"></script>
-
 </body>
 </html>
 ```
