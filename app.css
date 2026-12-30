@@ -279,3 +279,6 @@ label.btn{cursor:pointer}
 .sync{text-align:center;font-size:12px;color:var(--mut);margin:0 0 10px}
 .row.debt b small{display:block;font-size:10px;color:var(--mut)}
 .bar2{display:block;height:5px;border-radius:9px;background:var(--glass);margin-top:6px}.bar2 i{display:block;height:100%;border-radius:9px;background:var(--acc)}
+
+.addbig{width:60px;height:60px;border-radius:50%;display:inline-grid;place-items:center;background:var(--acc);color:#fff;margin:8px auto}
+.card.center{text-align:center}

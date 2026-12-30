@@ -14,7 +14,7 @@
     const f = {}, put = (k, v) => (f[k] = JSON.stringify(v));
     s.tx.forEach((t) => put(`m-${t.date.slice(0, 7)}/t_${t.id}`, t));
     for (const [list, p] of [[s.accounts, "a"], [s.cats, "c"], [s.recurring, "r"]]) list.forEach((x, i) => put(`cfg/${p}_${x.id}`, { ...x, _o: i }));
-    (s.debts || []).forEach((x, i) => put(`cfg/d_${x.id}`, { ...x, _o: i }));
+    (s.debts || []).forEach(({ photo, ...x }, i) => { put(`cfg/d_${x.id}`, { ...x, _o: i }); if (photo) put(`foto-${x.id}/p`, photo); });
     s.goals.forEach(({ photo, ...g }, i) => { put(`cfg/g_${g.id}`, { ...g, _o: i }); if (photo) put(`foto-${g.id}/p`, photo); });
     Object.entries(s.budgets).forEach(([id, v]) => put(`cfg/b_${id}`, v));
     for (const k of ["name", "profile", "currency", "ready", "key", "limit"]) put(`cfg/${k}`, s[k]);
@@ -37,7 +37,7 @@
     }
     d.tx = [...txs.values()].sort((a, b) => a.at - b.at);
     for (const list of [d.accounts, d.cats, d.goals, d.recurring, d.debts]) { list.sort((a, b) => a._o - b._o); list.forEach((x) => delete x._o); }
-    d.goals.forEach((g) => (g.photo = photos[g.id] || ""));
+    [...d.goals, ...d.debts].forEach((g) => (g.photo = photos[g.id] || ""));
     if (!d.accounts.length) d.accounts = [{ ...CASH }];
     return d;
   }
@@ -161,8 +161,8 @@
       ${mode === "register" ? `<input id="gp2" class="field" type="password" autocomplete="new-password" placeholder="Repite la contraseña">` : ""}
       <button class="btn" id="gok">${{ login: "Entrar", register: "Registrarme", reset: "Enviarme el correo" }[mode]}</button></form>
       ${mode === "reset" ? "" : `<button type="button" class="btn google" id="gg">Continuar con Google</button>${navigator.standalone ? `<p class="mut small">Si Google no responde aquí, toca «Olvidé mi contraseña» con tu correo de Gmail y entra con esa contraseña.</p>` : ""}`}
-      <button type="button" class="link" id="guest">Ingresar como invitado</button>
-      ${mode === "login" ? `<button type="button" class="link" data-go="register">Crear una cuenta</button><button type="button" class="link" data-go="reset">Olvidé mi contraseña</button>` : `<button type="button" class="link" data-go="login">Ya tengo cuenta</button>`}
+      <button type="button" class="btn alt" id="guest">Iniciar como invitado</button>
+      ${mode === "login" ? `<button type="button" class="btn alt" data-go="register">Crear una cuenta</button><button type="button" class="link" data-go="reset">Olvidé mi contraseña</button>` : `<button type="button" class="link" data-go="login">Ya tengo cuenta</button>`}
       ${S.ready ? `<button type="button" class="link" id="gcopy">Guardar copia de este teléfono</button>` : ""}
       <p class="mut small">Finora no es un banco. Nunca escribas aquí la clave de tu banco.</p>`);
     $$("#gate [data-go]").forEach((b) => (b.onclick = () => form(b.dataset.go, val("ge"))));
