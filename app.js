@@ -77,7 +77,10 @@ function save() {
 
 // Ahorros, deudas y préstamos cuentan como ingreso o gasto cuando mueven dinero de una cuenta.
 const flow = (t) => t.account === "none" ? "" : ({ din: "income", unsave: "income", dout: "expense", save: "expense" })[t.type] || t.type;
-const kcat = (t) => t.cat || (t.goal ? "mv_ahorro" : t.cat);
+// Lo prestado cae en tu categoría de gasto "Préstamos" y lo que te pagan en la de ingreso.
+const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const loanCat = (t) => S.cats.find((c) => !c.hidden && c.type === (t.type === "din" ? "income" : "expense") && plain(c.name).includes("prestamo"))?.id;
+const kcat = (t) => t.cat === "mv_prestamo" ? loanCat(t) || t.cat : t.cat || (t.goal ? "mv_ahorro" : t.cat);
 const MV = { mv_ahorro: { name: "Ahorros", icon: "piggy", color: "#3b4a7a" }, mv_deuda: { name: "Deudas", icon: "cash", color: "#a0522d" }, mv_prestamo: { name: "Préstamos", icon: "cash", color: "#0a7d8c" } };
 const cat = (id) => S.cats.find((c) => c.id === id) || MV[id] || { name: "Sin categoría", icon: "❔", color: "#888888" };
 const acc = (id) => S.accounts.find((a) => a.id === id) || { name: "—" };
@@ -169,7 +172,7 @@ function readPhoto(file) {
 
 function txRow(t) {
   if (t.debt) { const plus = t.type === "din", loan = t.cat === "mv_prestamo";
-    return `<button class="row" data-tx="${t.id}">${ico({ icon: "cash", color: loan ? "#0a7d8c" : "#a0522d" })}<div><p>${loan ? "Préstamos" : "Deudas"} · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${t.account === "none" ? "Sin cuenta" : `${t.pay ? "Abono · " : ""}${plus ? "Entra a" : "Sale de"} ${esc(acc(t.account).name)}`}</p></div><b class="${plus ? "in" : "out"}">${plus ? "+" : "-"}${fmt(t.amount)}</b></button>`; }
+    return `<button class="row" data-tx="${t.id}">${ico(loan ? cat(kcat(t)) : { icon: "cash", color: "#a0522d" })}<div><p>${loan ? "Préstamos" : "Deudas"} · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${t.account === "none" ? "Sin cuenta" : `${t.pay ? "Abono · " : ""}${plus ? "Entra a" : "Sale de"} ${esc(acc(t.account).name)}`}</p></div><b class="${plus ? "in" : "out"}">${plus ? "+" : "-"}${fmt(t.amount)}</b></button>`; }
   if (t.type === "save" || t.type === "unsave") {
     const out = t.type === "save";
     return `<button class="row" data-tx="${t.id}">${ico({ icon: "piggy", color: "#3b4a7a" })}<div><p>Ahorro · ${esc(t.note)}</p><p class="mut">${t.time ? hour(t.time) + " · " : ""}${out ? "Ahorro desde " : "Retiro hacia "}${esc(acc(t.account).name)}</p></div><b class="${out ? "out" : "in"}">${out ? "-" : "+"}${fmt(t.amount)}</b></button>`;
@@ -262,7 +265,7 @@ const views = {
       <h2>${title}</h2><div class="card">${detail}</div>`;
   },
   plan() {
-    const spent = byCat(inRange(range("month", 0)).filter((t) => t.type === "expense"));
+    const spent = byCat(inRange(range("month", 0)).filter((t) => flow(t) === "expense"));
     const budgets = Object.entries(S.budgets).map(([id, b]) => {
       const c = cat(id), v = spent[id] || 0;
       return `<button class="row" data-act="budget" data-id="${id}">${ico(c)}<div><p>${esc(c.name)}</p><p class="mut">${v > b ? "Te pasaste " + fmt(v - b) : "Quedan " + fmt(b - v)}</p><div class="track"><i style="width:${Math.min(100, (v / b) * 100)}%;background:${v > b ? "var(--out)" : esc(c.color)}"></i></div></div><b>${short(b)}</b></button>`;
@@ -909,18 +912,31 @@ function debtList(kind, home) {
 }
 const photoField = (old) => `<div id="pv">${old?.startsWith("data:image/") ? `<img class="preview" src="${esc(old)}" alt="">` : ""}</div><label class="btn alt">${old ? "Cambiar foto" : "Subir foto de fondo"}<input type="file" id="pf" accept="image/*" hidden></label><br>`;
 const bindPhoto = (set) => ($("#pf").onchange = async (e) => { try { const p = await readPhoto(e.target.files[0]); set(p); $("#pv").innerHTML = `<img class="preview" src="${p}" alt="">`; } catch { toast("No pude leer esa imagen"); } });
+const splitPicker = () => `${S.accounts.map((a) => `${lbl(`${esc(a.name)} · tienes ${fmt(balance(a.id))}`)}${moneyInput("p_" + a.id, 0)}`).join("")}`;
+const parts = () => S.accounts.map((a) => [a.id, num("p_" + a.id)]).filter(([, v]) => v > 0);
+const partsSum = () => parts().reduce((n, [, v]) => n + v, 0);
+const short$ = () => parts().some(([id, v]) => v > balance(id));
+// El valor total se llena solo con lo que pongas en cada cuenta.
+const bindSplit = () => S.accounts.forEach((a) => $("#p_" + a.id).addEventListener("input", () => setTimeout(() => {
+  $("#v").value = partsSum() ? fmt(partsSum()) : "";
+  $("#v").dispatchEvent(new Event("change"));
+})));
 function debtForm(kind) {
   let from = "none", photo = "";
   const loan = kind === "loan";
   form(loan ? "Nuevo préstamo" : "Nueva deuda", `${lbl(loan ? "¿A quién le prestaste?" : "¿Quién te prestó?")}<input id="n" class="field">${lbl("Valor")}${moneyInput("v", 0)}${photoField("")}
-    ${lbl(loan ? "¿De dónde salió la plata? (opcional)" : "¿A dónde entró la plata? (opcional)")}${accountPicker()}<p class="mut">Si no eliges cuenta, tus saldos no cambian.</p>
+    ${lbl(loan ? "¿De dónde salió la plata? Pon cuánto de cada cuenta (opcional)" : "¿A dónde entró la plata? (opcional)")}${loan ? splitPicker() : accountPicker()}<p class="mut">Si no eliges cuenta, tus saldos no cambian.</p>
     ${rateFields(loan ? "flat" : "ea", 0, 1, 1)}${lbl("Fecha de la primera cuota (opcional)")}<input id="d" type="date" class="field">`,
     () => {
       const n = new Date(), due = val("d") || iso(new Date(n.getFullYear(), n.getMonth() + 1, n.getDate()));
       const x = { id: uid(), kind, name: val("n"), amount: num("v"), ...rateValues(), due, account: from, photo };
       if (!x.name || x.amount <= 0) return toast("Escribe el nombre y el valor"), false;
-      if (loan && from !== "none" && x.amount > balance(from)) return toast("No hay saldo suficiente"), false;
-      S.debts.push(x); debtTxAdd(x, x.amount, from, false);
+      const split = loan ? parts() : [];
+      if (split.length && Math.abs(partsSum() - x.amount) > 0.01) return toast("Las cuentas deben sumar el valor"), false;
+      if (loan && short$()) return toast("No hay saldo suficiente"), false;
+      S.debts.push(x);
+      if (split.length) split.forEach(([id, v]) => debtTxAdd(x, v, id, false));
+      else debtTxAdd(x, x.amount, from, false);
     });
   // Tocar otra vez la cuenta elegida la quita.
   $$("#sheetBody [data-v]").forEach((b) => (b.onclick = (e) => {
@@ -929,6 +945,7 @@ function debtForm(kind) {
   }));
   bindPhoto((p) => (photo = p));
   bindCalc(loan, () => num("v"));
+  if (loan) bindSplit();
 }
 function debtTxAdd(x, amount, account, pay) {
   const loan = x.kind === "loan";
@@ -988,15 +1005,15 @@ Object.assign(actions, {
   debtView(id) {
     const x = debtRec(id), loan = x.kind === "loan";
     let photo = x.photo || "";
-    const start = S.tx.filter((t) => t.debt === id && !t.pay), was = start[0]?.account || "none";
+    const start = S.tx.filter((t) => t.debt === id && !t.pay), was = start[0]?.account || "none", multi = new Set(start.map((t) => t.account)).size > 1;
     form(loan ? "Préstamo" : "Deuda", `${lbl("Nombre")}<input id="n" class="field" value="${esc(x.name)}">${photoField(photo)}
-      ${lbl(loan ? "Cuenta de donde salió" : "Cuenta a donde entró")}<select id="a" class="field"><option value="none">Ninguna (no mover saldos)</option>${options(S.accounts, was)}</select>
+      ${multi ? "" : `${lbl(loan ? "Cuenta de donde salió" : "Cuenta a donde entró")}<select id="a" class="field"><option value="none">Ninguna (no mover saldos)</option>${options(S.accounts, was)}</select>`}
       ${rateFields(x.mode || (x.rate ? "month" : loan ? "flat" : "ea"), x.rate, x.n, x.months)}
-      ${lbl("Historial")}<div class="card">${S.tx.filter((t) => t.debt === id).reverse().map((t) => `<p class="mut">${t.date} · ${t.pay ? "Abono" : "Préstamo"} · ${fmt(t.amount)}</p>`).join("")}</div>`,
+      ${lbl("Historial")}<div class="card">${S.tx.filter((t) => t.debt === id).reverse().map((t) => `<p class="mut">${t.date} · ${t.pay ? "Abono" : "Préstamo"} · ${fmt(t.amount)}${t.account === "none" ? "" : " · " + esc(acc(t.account).name)}</p>`).join("")}</div>`,
       () => {
         if (!val("n")) return toast("Escribe el nombre"), false;
         x.name = val("n"); x.photo = photo; Object.assign(x, rateValues());
-        S.tx.forEach((t) => { if (t.debt !== id) return; t.note = x.name; if (!t.pay && val("a") !== was) t.account = val("a"); });
+        S.tx.forEach((t) => { if (t.debt !== id) return; t.note = x.name; if (!t.pay && !multi && val("a") !== was) t.account = val("a"); });
       },
       () => { S.debts = S.debts.filter((d) => d.id !== id); S.tx = S.tx.filter((t) => t.debt !== id); });
     bindPhoto((p) => (photo = p));
@@ -1008,15 +1025,22 @@ Object.assign(actions, {
     const q = () => type === "pay" ? (loan ? "¿A dónde entra la plata?" : "¿De dónde sale la plata?") : (loan ? "¿De dónde sale? (opcional)" : "¿A dónde entra? (opcional)");
     sheet(`<h3>${esc(x.name)}</h3><p class="mut center">Abonado ${fmt(i.paid)} de ${fmt(i.total)}</p>
       <div class="chips" data-chips="type">${i.left ? `<button type="button" data-v="pay" class="on">Abono</button>` : ""}<button type="button" data-v="more" class="${i.left ? "" : "on"}">${loan ? "Prestar más" : "Me prestó más"}</button></div>
-      ${moneyInput("v", 0, "amount")}<label class="lbl" id="q">${q()}</label>${accountPicker()}<button class="btn" id="ok">Guardar</button>`);
-    bindChips($("#sheetBody"), (name, v) => { if (name === "from") return (from = v); type = v; $("#q").textContent = q(); });
+      ${moneyInput("v", 0, "amount")}<div id="one"><label class="lbl" id="q">${q()}</label>${accountPicker()}</div>${loan ? `<div id="many">${lbl("¿Cuánto sale de cada cuenta? (opcional)")}${splitPicker()}</div>` : ""}<button class="btn" id="ok">Guardar</button>`);
+    const mode = () => { if (!loan) return; $("#one").hidden = type === "more"; $("#many").hidden = type !== "more"; };
+    mode();
+    if (loan) bindSplit();
+    bindChips($("#sheetBody"), (name, v) => { if (name === "from") return (from = v); type = v; $("#q").textContent = q(); mode(); });
     $("#ok").onclick = () => {
       const amount = num("v"), pay = type === "pay";
       if (amount <= 0 || (pay && amount > i.left)) return toast("Revisa el valor");
       if (pay && !from) return toast("Elige la cuenta");
-      if (from && loan !== pay && amount > balance(from)) return toast("No hay saldo suficiente");
+      if (!(loan && !pay) && from && loan !== pay && amount > balance(from)) return toast("No hay saldo suficiente");
+      const split = loan && !pay ? parts() : [];
+      if (split.length && (Math.abs(partsSum() - amount) > 0.01 || short$())) return toast(short$() ? "No hay saldo suficiente" : "Las cuentas deben sumar el valor");
       if (!pay) x.amount += amount;
-      debtTxAdd(x, amount, from || "none", pay); save(); close(); render(true); toast("Guardado ✓");
+      if (split.length) split.forEach(([a, v]) => debtTxAdd(x, v, a, false));
+      else debtTxAdd(x, amount, loan && !pay ? "none" : from || "none", pay);
+      save(); close(); render(true); toast("Guardado ✓");
     };
   },
   debtTx(id) {
