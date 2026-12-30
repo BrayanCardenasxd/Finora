@@ -1,8 +1,8 @@
-// Pega aquí los datos de TU proyecto de Firebase (Configuración del proyecto → Tus apps).
-// No son claves secretas: la protección está en las reglas de la base de datos.
+// Datos del proyecto de Firebase. No son claves secretas:
+// la protección está en las reglas de la base de datos.
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  appId: "",
+  apiKey: "AIzaSyCh4WS6bX2itC1JEGb9Pr-inPPslnwO_d0",
+  authDomain: "finora-ce616.firebaseapp.com",
+  projectId: "finora-ce616",
+  appId: "1:494549600672:web:0dcd05dd55790e4da7bcc5",
 };
